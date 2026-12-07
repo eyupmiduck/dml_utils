@@ -138,7 +138,9 @@ class PartitionWiseGuardTest extends PartitionTestBase {
 
     /**
      * A failing leaf worker is recorded on the manifest with its SQLSTATE and
-     * message, and the calculation re-raises the error without finalizing.
+     * message, and the calculation re-raises the error without finalizing. A
+     * dropped primary key is a change to the run's snapshotted key, so the leaf
+     * fails closed with {@code 55000} rather than the resolver's {@code 22023}.
      */
     @Test
     void failingLeafIsRecordedOnTheManifest() throws Exception {
@@ -150,24 +152,57 @@ class PartitionWiseGuardTest extends PartitionTestBase {
                 ChunkingStrategy.primary_key, true);
 
         // The run exists, but without a parent primary key the leaf calculation
-        // cannot resolve the key and fails before appending a boundary.
+        // cannot re-read the snapshotted key and fails before appending a boundary.
         executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE
                 + " DROP CONSTRAINT test_partitioned_range_pkey");
         try {
-            assertSqlState("22023", () -> io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib
+            assertSqlState("55000", () -> io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib
                     .Routines.calculateMigrationRunBoundaries(dsl.configuration(), runId));
         } finally {
-            executeAsOwner("DO $$ BEGIN"
-                    + " IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint"
-                    + " WHERE conrelid = '" + SCHEMA + "." + TABLE + "'::regclass"
-                    + " AND contype = 'p') THEN"
-                    + " ALTER TABLE " + SCHEMA + "." + TABLE + " ADD PRIMARY KEY (id);"
-                    + " END IF; END $$");
+            restoreRangePrimaryKey();
         }
 
         MigrationRunLeafRecord failed = firstLeaf(runId);
         assertEquals("failed", failed.getState());
-        assertEquals("22023", failed.getErrorSqlstate());
+        assertEquals("55000", failed.getErrorSqlstate());
+        assertNotNull(failed.getErrorMessage());
+        assertNull(failed.getCalculatedAt());
+        assertEquals(0L, failed.getBoundaryCount());
+        assertNull(migrationRun(runId).getBoundariesCalculatedAt());
+        assertTrue(boundaries(runId).isEmpty());
+    }
+
+    /**
+     * A primary key recreated with different columns between run creation and leaf
+     * calculation no longer matches the run's snapshot, so the leaf fails closed
+     * with {@code 55000} instead of packing starts against a different key.
+     *
+     * @throws Exception if the fixture key cannot be changed or restored
+     */
+    @Test
+    void changedPrimaryKeyOrderFailsTheLeafClosed() throws Exception {
+        dsl.insertInto(TEST_PARTITIONED_RANGE,
+                        TEST_PARTITIONED_RANGE.ID, TEST_PARTITIONED_RANGE.PAYLOAD)
+                .values(0L, "pending")
+                .execute();
+        long runId = populate(TABLE, uniqueLabel("guard-pk-order"), 2,
+                ChunkingStrategy.primary_key, true);
+
+        executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE
+                + " DROP CONSTRAINT test_partitioned_range_pkey");
+        try {
+            executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE
+                    + " ADD PRIMARY KEY (payload, id)");
+
+            assertSqlState("55000", () -> io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib
+                    .Routines.calculateMigrationRunBoundaries(dsl.configuration(), runId));
+        } finally {
+            restoreRangePrimaryKey();
+        }
+
+        MigrationRunLeafRecord failed = firstLeaf(runId);
+        assertEquals("failed", failed.getState());
+        assertEquals("55000", failed.getErrorSqlstate());
         assertNotNull(failed.getErrorMessage());
         assertNull(failed.getCalculatedAt());
         assertEquals(0L, failed.getBoundaryCount());
@@ -293,6 +328,18 @@ class PartitionWiseGuardTest extends PartitionTestBase {
         return io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines
                 .populateMigrationBoundaries(dsl.configuration(), SCHEMA, table, label, TEMPLATE,
                         chunkSize, 1, chunkBy, "t", 0, null, partitionWise, 3, 1000);
+    }
+
+    /**
+     * Restores the range fixture's single-column primary key after a test changed
+     * or dropped it.
+     *
+     * @throws Exception if the owner-side DDL fails
+     */
+    private void restoreRangePrimaryKey() throws Exception {
+        executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE
+                + " DROP CONSTRAINT IF EXISTS test_partitioned_range_pkey");
+        executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE + " ADD PRIMARY KEY (id)");
     }
 
     private String liveFilepath(String leafName) {
