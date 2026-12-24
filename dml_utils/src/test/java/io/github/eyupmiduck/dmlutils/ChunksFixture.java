@@ -2,8 +2,6 @@ package io.github.eyupmiduck.dmlutils;
 
 import org.jooq.DSLContext;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /**
@@ -102,19 +100,5 @@ final class ChunksFixture {
         return values.stream()
                 .map(value -> "'" + value.replace("'", "''") + "'")
                 .collect(java.util.stream.Collectors.joining(", ", "[", "]"));
-    }
-
-    /**
-     * Returns every row of a seeded table as {@link #ROW_EXPRESSION} text, sorted.
-     *
-     * @param dsl   the test role's context
-     * @param table {@link #PLAIN}, {@link #PARTITIONED} or {@link #BYTEA_FIRST}
-     * @return the sorted row texts
-     */
-    static List<String> allRows(DSLContext dsl, String table) {
-        List<String> rows = new ArrayList<>(dsl.fetch("SELECT " + ROW_EXPRESSION + " AS r FROM "
-                + SCHEMA + "." + table + " AS t").getValues("r", String.class));
-        Collections.sort(rows);
-        return rows;
     }
 }

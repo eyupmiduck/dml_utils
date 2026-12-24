@@ -26,7 +26,7 @@ class FixtureDefaultPrivilegesTest extends PostgresTestBase {
     @Test
     void tablesCreatedLaterAreUsableByTheTestRole() throws Exception {
         Table<Record> probe = DSL.table(DSL.name("dml_utils_fixtures", "default_acl_probe"));
-        Field<Integer> id = probe.field("id", Integer.class);
+        Field<Integer> id = DSL.field(DSL.name("id"), Integer.class);
         try (Connection owner = openOwnerConnection()) {
             DSLContext ownerDsl = DSL.using(owner, SQLDialect.POSTGRES);
             ownerDsl.execute("CREATE TABLE " + PROBE + " (id integer)");
