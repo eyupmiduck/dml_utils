@@ -12,11 +12,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestBigint.TEST_BIGINT;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
-/** A lost worker handle must fail the coordinator without replaying committed chunks. */
+/**
+ * A lost worker handle must fail the coordinator without replaying committed chunks.
+ */
 class StaleWorkerTest extends PostgresTestBase {
 
     private static final String UPDATE_TEMPLATE = """

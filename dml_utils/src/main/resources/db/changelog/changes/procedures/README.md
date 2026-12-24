@@ -190,8 +190,8 @@ fails closed with `object_not_in_prerequisite_state` (`55000`).
 outcome before returning to re-check run state. Each sweep checks every
 in-flight handle with a 1 ms `pg_background_wait`; a stale cookie or a detached
 handle raises the worker error and enters cleanup. A timeout alone does not
-fail a slow worker. Between empty sweeps the pass sleeps with adaptive backoff
-(50 ms doubling to 500 ms), capped by the remaining timeout, so the default `1`
+fail a slow worker. Between empty sweeps the pass sleeps with adaptive backoff (50 ms doubling to 500 ms), capped by the
+remaining timeout, so the default `1`
 notices completions promptly while a larger setting cuts coordinator CPU for
 long-running chunks at the cost of added detection and state-check latency. It
 must be positive (`0` is rejected by the argument domain). Each completed

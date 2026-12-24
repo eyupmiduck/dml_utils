@@ -69,10 +69,10 @@ The coordinator launches `min(i_threads, pending boundaries)` long-lived
 
 ```sql
 CALL dml_utils_lib.run_migration_worker(
-    i_run_id => ...,
-    i_coordinator_pid => ...,
-    i_attempt_started_at => ...,
-    i_worker_no => ...)
+        i_run_id => ...,
+        i_coordinator_pid => ...,
+        i_attempt_started_at => ...,
+        i_worker_no => ...)
 ```
 
 via `pg_background_launch`. A worker loops until there is no work or it is told
@@ -101,7 +101,8 @@ and runs `EXECUTE` once per chunk.
 pending boundary in `boundary_no` order with
 
 ```sql
-FOR NO KEY UPDATE OF b SKIP LOCKED
+FOR NO KEY
+UPDATE OF b SKIP LOCKED
 ```
 
 The claim row lock is held for the chunk transaction, so the boundary claim, the
