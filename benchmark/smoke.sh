@@ -105,54 +105,133 @@ if command -v git >/dev/null 2>&1 \
 fi
 
 # Configuration validation must reject unsafe resource names/images/memory
-# sizes and bench_derive must refresh its defaults when the config changes,
-# without touching Docker.
-if (
-    BENCH_CONTAINER='dml_utils_benchmark; echo pwn'
-    . "$here/config.env"
-    bench_validate_resource_names
-) >/dev/null 2>&1; then
+# sizes with their specific diagnostics, and bench_derive must refresh only its
+# own defaults, without touching Docker.
+_neg_out="$(
+    {
+        BENCH_CONTAINER='dml_utils_benchmark; echo pwn'
+        . "$here/config.env"
+        bench_validate_resource_names
+    } 2>&1
+)" && _neg_status=0 || _neg_status=$?
+if [ "$_neg_status" -eq 0 ]; then
     echo "bench_validate_resource_names accepted shell metacharacters" >&2
     exit 1
 fi
-if (
-    BENCH_IMAGE='--rm'
-    . "$here/config.env"
-    bench_derive
-    bench_validate
-) >/dev/null 2>&1; then
+case "$_neg_out" in
+    *'invalid characters in resource name'*) ;;
+    *)
+        echo "unexpected resource-name validation failure: $_neg_out" >&2
+        exit 1
+        ;;
+esac
+_neg_out="$(
+    {
+        BENCH_IMAGE='--rm'
+        . "$here/config.env"
+        bench_derive
+        bench_validate
+    } 2>&1
+)" && _neg_status=0 || _neg_status=$?
+if [ "$_neg_status" -eq 0 ]; then
     echo "bench_validate accepted an option-like BENCH_IMAGE" >&2
     exit 1
 fi
-if (
-    BENCH_SHARED_BUFFERS='512 MB'
+case "$_neg_out" in
+    *'BENCH_IMAGE must be a Docker image reference'*) ;;
+    *)
+        echo "unexpected BENCH_IMAGE validation failure: $_neg_out" >&2
+        exit 1
+        ;;
+esac
+_neg_out="$(
+    {
+        BENCH_LIQUIBASE_IMAGE='liquibase image'
+        . "$here/config.env"
+        bench_derive
+        bench_validate
+    } 2>&1
+)" && _neg_status=0 || _neg_status=$?
+if [ "$_neg_status" -eq 0 ]; then
+    echo "bench_validate accepted whitespace in BENCH_LIQUIBASE_IMAGE" >&2
+    exit 1
+fi
+case "$_neg_out" in
+    *'BENCH_LIQUIBASE_IMAGE must be a Docker image reference'*) ;;
+    *)
+        echo "unexpected BENCH_LIQUIBASE_IMAGE validation failure: $_neg_out" >&2
+        exit 1
+        ;;
+esac
+_neg_out="$(
+    {
+        BENCH_SHARED_BUFFERS='512 MB'
+        . "$here/config.env"
+        bench_derive
+        bench_validate
+    } 2>&1
+)" && _neg_status=0 || _neg_status=$?
+if [ "$_neg_status" -eq 0 ]; then
+    echo "bench_validate accepted whitespace in BENCH_SHARED_BUFFERS" >&2
+    exit 1
+fi
+case "$_neg_out" in
+    *'BENCH_SHARED_BUFFERS must be a positive integer with an optional PostgreSQL memory unit'*) ;;
+    *)
+        echo "unexpected BENCH_SHARED_BUFFERS validation failure: $_neg_out" >&2
+        exit 1
+        ;;
+esac
+if ! (
+    BENCH_SHARED_BUFFERS='4gb'
     . "$here/config.env"
     bench_derive
     bench_validate
 ) >/dev/null 2>&1; then
-    echo "bench_validate accepted whitespace in BENCH_SHARED_BUFFERS" >&2
+    echo "bench_validate rejected a case-insensitive memory unit" >&2
     exit 1
 fi
 if ! (
+    BENCH_SCHEMA=bench_one
     BENCH_PK_COLUMNS=1
     BENCH_WORKLOAD=insert
-    unset BENCH_SQL BENCH_SQL_TEMPLATE _bench_derived_sql _bench_derived_sql_template
+    unset BENCH_SQL BENCH_PARTITIONED_SQL BENCH_ORDERED_SQL \
+        BENCH_PARTITIONED_ORDERED_SQL BENCH_SQL_TEMPLATE
+    for _bench_derived_var in BENCH_SQL BENCH_PARTITIONED_SQL BENCH_ORDERED_SQL \
+        BENCH_PARTITIONED_ORDERED_SQL BENCH_SQL_TEMPLATE; do
+        unset "_bench_derived_$_bench_derived_var"
+    done
     . "$here/config.env"
     bench_derive
-    case "$BENCH_SQL" in *'t.k1, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_SQL" in *'"bench_one"'*'t.k1, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_PARTITIONED_SQL" in *'"bench_one"'*'t.k1, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_ORDERED_SQL" in *'"bench_one"'*'t.id, t.created_at, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_PARTITIONED_ORDERED_SQL" in *'"bench_one"'*) ;; *) exit 1 ;; esac
     BENCH_PK_COLUMNS=2
+    BENCH_SCHEMA=bench_two
     bench_derive
-    case "$BENCH_SQL" in *'t.k1, t.k2, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_SQL" in *'"bench_two"'*'t.k1, t.k2, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_PARTITIONED_SQL" in *'"bench_two"'*'t.k1, t.k2, t.payload'*) ;; *) exit 1 ;; esac
+    case "$BENCH_ORDERED_SQL" in *'"bench_two"'*) ;; *) exit 1 ;; esac
+    case "$BENCH_PARTITIONED_ORDERED_SQL" in *'"bench_two"'*) ;; *) exit 1 ;; esac
     BENCH_WORKLOAD=noop
     bench_derive
     case "$BENCH_SQL_TEMPLATE" in *'AND false'*) ;; *) exit 1 ;; esac
     BENCH_WORKLOAD=insert
     bench_derive
     [ -z "$BENCH_SQL_TEMPLATE" ] || exit 1
+    BENCH_PK_COLUMNS=3
+    BENCH_SQL_TEMPLATE='SELECT 1 FROM <driving_table> WHERE <chunking_clause> AND true'
+    bench_derive
+    [ "$BENCH_SQL_TEMPLATE" = 'SELECT 1 FROM <driving_table> WHERE <chunking_clause> AND true' ] || exit 1
+    BENCH_SQL='CUSTOM FROM <driving_table> WHERE <chunking_clause>'
+    bench_derive
+    [ "$BENCH_SQL" = 'CUSTOM FROM <driving_table> WHERE <chunking_clause>' ] || exit 1
 ) >/dev/null 2>&1; then
-    echo "bench_derive did not refresh its derived defaults after a config change" >&2
+    echo "bench_derive did not refresh or preserve its derived defaults correctly" >&2
     exit 1
 fi
+unset _neg_out _neg_status
 
 cleanup() {
     status=$?
