@@ -104,6 +104,56 @@ if command -v git >/dev/null 2>&1 \
     done
 fi
 
+# Configuration validation must reject unsafe resource names/images/memory
+# sizes and bench_derive must refresh its defaults when the config changes,
+# without touching Docker.
+if (
+    BENCH_CONTAINER='dml_utils_benchmark; echo pwn'
+    . "$here/config.env"
+    bench_validate_resource_names
+) >/dev/null 2>&1; then
+    echo "bench_validate_resource_names accepted shell metacharacters" >&2
+    exit 1
+fi
+if (
+    BENCH_IMAGE='--rm'
+    . "$here/config.env"
+    bench_derive
+    bench_validate
+) >/dev/null 2>&1; then
+    echo "bench_validate accepted an option-like BENCH_IMAGE" >&2
+    exit 1
+fi
+if (
+    BENCH_SHARED_BUFFERS='512 MB'
+    . "$here/config.env"
+    bench_derive
+    bench_validate
+) >/dev/null 2>&1; then
+    echo "bench_validate accepted whitespace in BENCH_SHARED_BUFFERS" >&2
+    exit 1
+fi
+if ! (
+    BENCH_PK_COLUMNS=1
+    BENCH_WORKLOAD=insert
+    unset BENCH_SQL BENCH_SQL_TEMPLATE _bench_derived_sql _bench_derived_sql_template
+    . "$here/config.env"
+    bench_derive
+    case "$BENCH_SQL" in *'t.k1, t.payload'*) ;; *) exit 1 ;; esac
+    BENCH_PK_COLUMNS=2
+    bench_derive
+    case "$BENCH_SQL" in *'t.k1, t.k2, t.payload'*) ;; *) exit 1 ;; esac
+    BENCH_WORKLOAD=noop
+    bench_derive
+    case "$BENCH_SQL_TEMPLATE" in *'AND false'*) ;; *) exit 1 ;; esac
+    BENCH_WORKLOAD=insert
+    bench_derive
+    [ -z "$BENCH_SQL_TEMPLATE" ] || exit 1
+) >/dev/null 2>&1; then
+    echo "bench_derive did not refresh its derived defaults after a config change" >&2
+    exit 1
+fi
+
 cleanup() {
     status=$?
     # Do not let an EXIT trap re-enter; a signal trap exits below.
