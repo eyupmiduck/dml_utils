@@ -386,8 +386,12 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
             DSLContext tx = DSL.using(connection, SQLDialect.POSTGRES);
             for (long expected = 0; expected < total; expected++) {
                 ClaimNextMigrationBoundary claim = claimNext(tx, run, keyKinds);
-                assertEquals(expected, claim.getOBoundaryNo().longValue());
-                assertEquals(expected < total - 1, claim.getOHasMore().booleanValue());
+                Long boundaryNo = claim.getOBoundaryNo();
+                assertEquals(Long.valueOf(expected), boundaryNo,
+                        "claimed boundary number for boundary " + expected);
+                Boolean hasMore = claim.getOHasMore();
+                assertEquals(Boolean.valueOf(expected < total - 1), hasMore,
+                        "has-more flag for boundary " + expected);
                 assertEquals(boundaryOf(tx, runId, expected).getLeafOrdinal(),
                         claim.getOLeafOrdinal());
                 assertClaimMatchesRenderInputs(claim,
@@ -401,8 +405,11 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
                         || !claimedLeafOrder.getLast().equals(manifestLeaf.getLeafOrdinal())) {
                     claimedLeafOrder.add(manifestLeaf.getLeafOrdinal());
                 }
-                finalByLeaf.put(manifestLeaf.getLeafOrdinal(), claim.getOIsFinal());
-                if (claim.getOIsFinal()) {
+                Boolean isFinal = claim.getOIsFinal();
+                Boolean previouslyFinal = finalByLeaf.put(leafOrdinal, isFinal);
+                assertFalse(Boolean.TRUE.equals(previouslyFinal),
+                        "a leaf must not claim another chunk after its final chunk");
+                if (Boolean.TRUE.equals(isFinal)) {
                     assertArrayEquals(Routines.migrationKeyValues(tx.configuration(),
                                     manifestLeaf.getTerminalBoundaryId(), keyKinds),
                             claim.getOEndValues(),
@@ -418,7 +425,7 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
         assertEquals(expectedLeafOrder, claimedLeafOrder,
                 "claims must walk leaves in manifest order for " + strategy);
         for (int ordinal : expectedLeafOrder) {
-            assertTrue(finalByLeaf.get(ordinal),
+            assertTrue(Boolean.TRUE.equals(finalByLeaf.get(ordinal)),
                     "last chunk of leaf " + ordinal + " is final for " + strategy);
         }
     }
