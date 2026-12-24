@@ -313,7 +313,7 @@ class CancelMigrationRunTest extends PostgresTestBase {
                 "the boundary committed by the in-flight leaf is marked");
 
         String lateLabel = uniqueLabel("cancel-late-claim");
-        long lateRun = io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines
+        Long lateRun = io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines
                 .populateMigrationBoundaries(dsl.configuration(),
                         "dml_utils_fixtures", "test_partitioned_range", lateLabel, TEMPLATE,
                         2, 1, ChunkingStrategy.primary_key, "t", 0, null, true, 3, 1000, true);

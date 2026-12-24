@@ -62,12 +62,13 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
         try (Connection coordinator = openTestConnection();
              Connection launcher = openTestConnection()) {
             int coordinatorPid = acquireProcessingLock(coordinator, runId);
+            WorkerHandle handle = null;
             Throwable failure = null;
             try {
                 launcher.setAutoCommit(true);
                 DSLContext launcherDsl = DSL.using(launcher, SQLDialect.POSTGRES);
                 launcherDsl.execute("SET statement_timeout = '0'");
-                WorkerHandle handle = launchWorker(launcherDsl, runId, coordinatorPid,
+                handle = launchWorker(launcherDsl, runId, coordinatorPid,
                         attempt, WORKER_NO);
                 awaitWorkerSleeping(runId, handle.pid(), WORKER_NO);
 
@@ -94,12 +95,26 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
                 throw error;
             } finally {
                 try {
-                    releaseProcessingLock(coordinator, runId);
+                    if (handle != null) {
+                        cleanUpWorker(handle.pid());
+                    }
                 } catch (Exception | Error cleanup) {
                     if (failure != null) {
                         failure.addSuppressed(cleanup);
                     } else {
+                        failure = cleanup;
                         throw cleanup;
+                    }
+                } finally {
+                    try {
+                        releaseProcessingLock(coordinator, runId);
+                    } catch (Exception | Error cleanup) {
+                        if (failure != null) {
+                            failure.addSuppressed(cleanup);
+                        } else {
+                            failure = cleanup;
+                            throw cleanup;
+                        }
                     }
                 }
             }
@@ -153,6 +168,7 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
                     if (failure != null) {
                         failure.addSuppressed(cleanup);
                     } else {
+                        failure = cleanup;
                         throw cleanup;
                     }
                 } finally {
@@ -162,6 +178,7 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
                         if (failure != null) {
                             failure.addSuppressed(cleanup);
                         } else {
+                            failure = cleanup;
                             throw cleanup;
                         }
                     }
