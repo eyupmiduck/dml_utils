@@ -33,11 +33,15 @@ DECLARE
     l_launch_error_message   text;
     l_in_flight              public.pg_background_handle[] := ARRAY []::public.pg_background_handle[];
     l_handle                 public.pg_background_handle;
+    l_candidate              public.pg_background_handle;
     l_worker_index           integer;
     l_outcome                record;
     l_cancelled_at           timestamptz;
     l_paused_at              timestamptz;
     l_last_state_check       timestamptz;
+    l_poll_deadline          timestamptz;
+    l_poll_backoff_ms        integer;
+    l_poll_remaining_ms      integer;
     l_pids                   integer[];
     l_cookies                bigint[];
     l_failed_boundary_no     bigint;
@@ -383,8 +387,43 @@ BEGIN
                     ELSIF pg_catalog.cardinality(l_in_flight) = 0 THEN
                         l_phase := 'finish';
                     ELSE
-                        l_handle := public.pg_background_wait_any(
-                                l_in_flight, i_poll_timeout_ms);
+                        -- wait_any swallowed errors for detached PIDs and stale
+                        -- cookies. Check every handle on every sweep before settling
+                        -- the first completion so a busy sibling cannot hide a lost
+                        -- worker. Wait up to i_poll_timeout_ms for an outcome,
+                        -- sleeping with adaptive backoff (50 ms doubling to 500 ms)
+                        -- between empty sweeps, then let this pass COMMIT and re-check
+                        -- run state. Wait errors reach the existing handler to clean
+                        -- up the in-flight set and re-raise.
+                        l_poll_deadline := pg_catalog.clock_timestamp()
+                            + pg_catalog.make_interval(
+                                    secs => i_poll_timeout_ms / 1000.0);
+                        l_poll_backoff_ms := 50;
+                        LOOP
+                            l_handle := NULL;
+                            FOREACH l_candidate IN ARRAY l_in_flight
+                                LOOP
+                                    IF public.pg_background_wait(
+                                            l_candidate.pid, l_candidate.cookie, 1)
+                                    THEN
+                                        IF l_handle IS NULL THEN
+                                            l_handle := l_candidate;
+                                        END IF;
+                                    END IF;
+                                END LOOP;
+
+                            EXIT WHEN l_handle IS NOT NULL
+                                OR pg_catalog.clock_timestamp() >= l_poll_deadline;
+
+                            l_poll_remaining_ms := pg_catalog.ceil(
+                                    pg_catalog.date_part(
+                                            'epoch',
+                                            l_poll_deadline - pg_catalog.clock_timestamp())
+                                        * 1000)::integer;
+                            PERFORM pg_catalog.pg_sleep(
+                                    LEAST(l_poll_backoff_ms, l_poll_remaining_ms) / 1000.0);
+                            l_poll_backoff_ms := LEAST(l_poll_backoff_ms * 2, 500);
+                        END LOOP;
 
                         IF l_handle IS NOT NULL THEN
                             l_worker_index := pg_catalog.array_position(l_in_flight, l_handle);
@@ -685,7 +724,7 @@ COMMENT ON PROCEDURE dml_utils_lib.coordinate_migration_chunks IS
         'launches min(threads, pending) long-lived run_migration_worker workers '
         '(setting statement_timeout = 0 transaction-locally for the launches so '
         'workers inherit it), waits for their outcomes with '
-        'pg_background_wait_any using i_poll_timeout_ms, and completes the run. '
+        'bounded per-handle waits using i_poll_timeout_ms, and completes the run. '
         'An unknown worker outcome (neither completed with finished_at nor '
         'errored) is recorded as a synthetic XX000 failure. It COMMITs after '
         'every loop pass, so it must be CALLed at top level, outside a '
