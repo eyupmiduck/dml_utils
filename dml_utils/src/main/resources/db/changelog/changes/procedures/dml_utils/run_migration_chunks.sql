@@ -7,12 +7,12 @@ CREATE OR REPLACE PROCEDURE dml_utils.run_migration_chunks(
     i_threads dml_utils_data.positive_integer DEFAULT 1,
     i_driving_table_alias dml_utils_data.non_null_text DEFAULT 't',
     i_chunk_by dml_utils_data.chunking_strategy DEFAULT 'primary_key',
-    -- How long pg_background_wait_any waits for a worker outcome before this
-    -- supervisor returns to re-check run state. 1ms notices worker completion
-    -- promptly; a caller whose chunks run in non-trivial time can raise it to cut
-    -- coordinator CPU, at the cost of added detection latency. positive_integer,
-    -- so 0 is rejected: pg_background_wait_any treats a non-positive timeout as
-    -- "block forever", which would stop this coordinator re-checking its state.
+    -- How long one supervision pass waits for a worker outcome before returning
+    -- to re-check run state. Each sweep checks every in-flight handle with a
+    -- 1 ms pg_background_wait; idle sweeps sleep with adaptive backoff capped by
+    -- the remaining timeout. A larger setting cuts coordinator CPU for
+    -- long-running chunks at the cost of added detection and state-check
+    -- latency. positive_integer rejects 0.
     i_poll_timeout_ms dml_utils_data.positive_integer DEFAULT 1,
     -- Milliseconds a worker sleeps after each successfully completed chunk while
     -- more pending work remains. Seeds a new run; a resumed run uses its stored

@@ -69,10 +69,10 @@ The coordinator launches `min(i_threads, pending boundaries)` long-lived
 
 ```sql
 CALL dml_utils_lib.run_migration_worker(
-    i_run_id => ...,
-    i_coordinator_pid => ...,
-    i_attempt_started_at => ...,
-    i_worker_no => ...)
+        i_run_id => ...,
+        i_coordinator_pid => ...,
+        i_attempt_started_at => ...,
+        i_worker_no => ...)
 ```
 
 via `pg_background_launch`. A worker loops until there is no work or it is told
@@ -101,7 +101,8 @@ and runs `EXECUTE` once per chunk.
 pending boundary in `boundary_no` order with
 
 ```sql
-FOR NO KEY UPDATE OF b SKIP LOCKED
+FOR NO KEY
+UPDATE OF b SKIP LOCKED
 ```
 
 The claim row lock is held for the chunk transaction, so the boundary claim, the
@@ -158,10 +159,10 @@ is not part of this design.
   sleeping in 100 ms slices with a commit between slices. `o_is_final` is not
   used for this because it is also true at the last chunk of each partition-wise
   leaf.
-- **Supervision.** The coordinator uses `pg_background_wait_any` to supervise
-  the launched handles, polls pause/cancel while waiting, stops/cancels workers
-  on cancellation, and drains workers on any error, including
-  `query_canceled`. An outcome that is neither cleanly completed nor
+- **Supervision.** The coordinator supervises the launched handles with bounded
+  per-handle `pg_background_wait` calls, polls pause/cancel while waiting,
+  stops/cancels workers on cancellation, and drains workers on any error,
+  including `query_canceled`. An outcome that is neither cleanly completed nor
   errored/recorded is treated as an unknown failure, never as success, and is
   recorded against the run with a synthetic error.
 
