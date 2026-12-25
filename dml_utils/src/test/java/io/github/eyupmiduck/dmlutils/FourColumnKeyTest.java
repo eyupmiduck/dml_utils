@@ -1,6 +1,7 @@
 package io.github.eyupmiduck.dmlutils;
 
 import io.github.eyupmiduck.dmlutils.jooq.dml_utils.Routines;
+import io.github.eyupmiduck.dmlutils.jooq.dml_utils.tables.records.ExplainMigrationChunksRecord;
 import io.github.eyupmiduck.dmlutils.jooq.dml_utils_data.enums.ChunkingStrategy;
 import io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.tables.records.LeafPartitionsRecord;
 import org.jooq.Table;
@@ -47,7 +48,6 @@ class FourColumnKeyTest extends ChunkRenderingTestBase {
     private static final String[] ORDERED_KINDS = {"text", "text", "text", "bytea"};
     private static final String ORDERED_COLUMNS = "embedding_model, tenant_id, collection, chash";
     private static final String[] MIDDLE_KINDS = {"text", "bytea", "text", "text"};
-    private static final String MIDDLE_COLUMNS = "embedding_model, chash, tenant_id, collection";
 
     /**
      * Builds the ordered-by clause for the given key columns.
@@ -262,7 +262,7 @@ class FourColumnKeyTest extends ChunkRenderingTestBase {
                 "t", ChunkingStrategy.primary_key, null, false, null);
 
         assertEquals(List.of("boundary_population", "chunk_non_final", "chunk_final"),
-                plans.stream().map(plan -> plan.getOPlanKind()).toList());
+                plans.stream().map(ExplainMigrationChunksRecord::getOPlanKind).toList());
         assertTrue(plans.get(1).getOSqlText().contains("pg_catalog.decode('00', 'hex')"),
                 "the synthetic chunk carries the bytea range: " + plans.get(1).getOSqlText());
         assertTrue(plans.get(1).getOSqlText().contains("embedding_model"),

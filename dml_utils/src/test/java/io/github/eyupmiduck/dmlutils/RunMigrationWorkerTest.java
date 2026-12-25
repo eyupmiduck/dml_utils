@@ -1005,10 +1005,10 @@ class RunMigrationWorkerTest extends PartitionTestBase {
                     + " public.pg_background_report_progress(integer, text)"
                     + " FROM pgbackground_role");
             try {
-                assertFalse(Boolean.TRUE.equals(dsl.fetchOne(
+                assertNotEquals(Boolean.TRUE, dsl.fetchOne(
                                 "SELECT pg_catalog.has_function_privilege(current_user,"
                                         + " 'public.pg_background_report_progress(integer, text)',"
-                                        + " 'EXECUTE')").get(0, Boolean.class)),
+                                        + " 'EXECUTE')").get(0, Boolean.class),
                         "the worker role must be denied the progress helper");
                 seedBigint(1);
                 long runId = createRun(TEST_BIGINT, UPDATE_TEMPLATE, 1,
@@ -1205,9 +1205,8 @@ class RunMigrationWorkerTest extends PartitionTestBase {
      *
      * @param coordinator the coordinator connection
      * @param runId       the run id
-     * @throws SQLException if the unlock call fails
      */
-    private void releaseProcessingLock(Connection coordinator, long runId) throws SQLException {
+    private void releaseProcessingLock(Connection coordinator, long runId) {
         Routines.releaseMigrationRunProcessingLock(
                 DSL.using(coordinator, SQLDialect.POSTGRES).configuration(), runId);
     }

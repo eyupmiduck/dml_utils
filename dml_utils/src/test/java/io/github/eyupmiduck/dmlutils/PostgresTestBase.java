@@ -209,17 +209,15 @@ abstract class PostgresTestBase extends io.github.eyupmiduck.changelogvalidator.
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(
                             new JdbcConnection(closeIgnoring(admin)));
-            database.setDefaultSchemaName("public");
-            database.setLiquibaseSchemaName(LIQUIBASE_SCHEMA);
-            database.setDatabaseChangeLogTableName("ddl_utils_databasechangelog");
-            database.setDatabaseChangeLogLockTableName("ddl_utils_databasechangeloglock");
-            try {
+            try (database) {
+                database.setDefaultSchemaName("public");
+                database.setLiquibaseSchemaName(LIQUIBASE_SCHEMA);
+                database.setDatabaseChangeLogTableName("ddl_utils_databasechangelog");
+                database.setDatabaseChangeLogLockTableName("ddl_utils_databasechangeloglock");
                 new Liquibase(
                         "db/changelog-install/ddl-utils/db/changelog/db.changelog-master.xml",
                         new ClassLoaderResourceAccessor(),
                         database).update();
-            } finally {
-                database.close();
             }
         } catch (Exception error) {
             throw new SQLException("could not install ddl_utils", error);
@@ -884,20 +882,6 @@ abstract class PostgresTestBase extends io.github.eyupmiduck.changelogvalidator.
     }
 
     /**
-     * Creates a non-partition-wise run over the bigint fixture with a label
-     * derived from a prefix, without processing any chunk.
-     *
-     * @param labelPrefix a short descriptive prefix
-     * @param sqlText     the chunk SQL template
-     * @param chunkSize   the chunk size
-     * @return the run id
-     */
-    protected long populateSingleRelationWithLabelPrefix(String labelPrefix, String sqlText,
-                                                         int chunkSize) {
-        return populateSingleRelation(uniqueLabel(labelPrefix), sqlText, chunkSize);
-    }
-
-    /**
      * Calculates every leaf boundary of a partition-wise run and finalizes it.
      *
      * @param runId the run id
@@ -1087,25 +1071,6 @@ abstract class PostgresTestBase extends io.github.eyupmiduck.changelogvalidator.
         assertNotNull(completed,
                 () -> "no migration boundary " + boundaryNo + " for run " + runId);
         return completed;
-    }
-
-    /**
-     * Whether the boundary {@code (runId, boundaryNo)} has been claimed and
-     * started processing.
-     *
-     * @param runId      the run id
-     * @param boundaryNo the boundary number
-     * @return {@code true} when {@code started_at} is set
-     */
-    protected boolean boundaryStarted(long runId, long boundaryNo) {
-        Boolean started = dsl.select(MIGRATION_BOUNDARY.STARTED_AT.isNotNull())
-                .from(MIGRATION_BOUNDARY)
-                .where(MIGRATION_BOUNDARY.RUN_ID.eq(runId)
-                        .and(MIGRATION_BOUNDARY.BOUNDARY_NO.eq(boundaryNo)))
-                .fetchOne(MIGRATION_BOUNDARY.STARTED_AT.isNotNull());
-        assertNotNull(started,
-                () -> "no migration boundary " + boundaryNo + " for run " + runId);
-        return started;
     }
 
     /**

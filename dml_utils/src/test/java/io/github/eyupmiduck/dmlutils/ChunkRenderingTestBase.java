@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static io.github.eyupmiduck.dmlutils.jooq.dml_utils_data.tables.MigrationRun.MIGRATION_RUN;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
@@ -52,7 +52,7 @@ abstract class ChunkRenderingTestBase extends PartitionTestBase {
                 .where(MIGRATION_RUN.RUN_ID.eq(runId))
                 .fetchOne();
         assertNotNull(run, "migration run " + runId);
-        assertFalse(Boolean.TRUE.equals(run.getPartitionWise()),
+        assertNotEquals(Boolean.TRUE, run.getPartitionWise(),
                 "renderedChunkSql supports only plain, non-partition-wise runs");
         String template = "SELECT " + rowExpression + " FROM <driving_table> WHERE <chunking_clause>";
         String[] columns = keyColumns.split("\\s*,\\s*");

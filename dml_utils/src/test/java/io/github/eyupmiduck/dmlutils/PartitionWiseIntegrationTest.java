@@ -311,8 +311,8 @@ class PartitionWiseIntegrationTest extends PartitionTestBase {
         }
 
         List<MigrationRunLeafRecord> leaves = leaves(runId);
-        assertEquals("calculated", leaves.get(0).getState());
-        long firstLeafBoundaries = leaves.get(0).getBoundaryCount();
+        assertEquals("calculated", leaves.getFirst().getState());
+        long firstLeafBoundaries = leaves.getFirst().getBoundaryCount();
         assertTrue(firstLeafBoundaries > 0);
         OffsetDateTime firstCalculatedAt = leaves.get(0).getCalculatedAt();
         assertNotNull(firstCalculatedAt,
@@ -326,9 +326,9 @@ class PartitionWiseIntegrationTest extends PartitionTestBase {
 
         run(PARTITIONED_RANGE, label, 1);
 
-        assertEquals(firstLeafBoundaries, leaves(runId).get(0).getBoundaryCount(),
+        assertEquals(firstLeafBoundaries, leaves(runId).getFirst().getBoundaryCount(),
                 "the calculated leaf must not be recomputed");
-        assertEquals(firstCalculatedAt, leaves(runId).get(0).getCalculatedAt(),
+        assertEquals(firstCalculatedAt, leaves(runId).getFirst().getCalculatedAt(),
                 "the calculated leaf keeps its calculation timestamp");
         assertNotNull(migrationRun(label).getCompletedAt());
         assertEquals(0L, dsl.fetchCount(TEST_PARTITIONED_RANGE,

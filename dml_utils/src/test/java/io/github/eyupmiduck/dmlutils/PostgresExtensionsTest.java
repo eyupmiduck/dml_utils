@@ -106,7 +106,7 @@ class PostgresExtensionsTest extends ExtensionContract {
                         .from(MIGRATION_RUN)
                         .where(MIGRATION_RUN.RUN_ID.eq(runId))
                         .fetchOne(MIGRATION_RUN.CANCELLED_AT.isNotNull());
-                assertTrue(Boolean.TRUE.equals(cancelled),
+                assertEquals(Boolean.TRUE, cancelled,
                         "the helper cancelled the run in its autonomous worker");
             } finally {
                 ownerDsl.deleteFrom(MIGRATION_RUN)

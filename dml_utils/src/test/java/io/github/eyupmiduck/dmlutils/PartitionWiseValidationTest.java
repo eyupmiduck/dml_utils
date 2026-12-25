@@ -102,8 +102,7 @@ class PartitionWiseValidationTest extends PartitionTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure,
+            runCleanups(failure,
                     () -> executeAsOwner("DROP INDEX IF EXISTS "
                             + PARTITION_SCHEMA + "." + index));
         }
@@ -148,8 +147,7 @@ class PartitionWiseValidationTest extends PartitionTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure,
+            runCleanups(failure,
                     () -> executeAsOwner("GRANT UPDATE ON " + highLeaf + " TO "
                             + TEST_USER + ", dml_utils_caller"));
         }
@@ -192,8 +190,7 @@ class PartitionWiseValidationTest extends PartitionTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure,
+            runCleanups(failure,
                     () -> executeAsOwner("CREATE UNIQUE INDEX " + parentIndex + " ON "
                             + PARTITION_SCHEMA + "." + PARTITIONED_RANGE + " (id)"));
         }
@@ -275,8 +272,7 @@ class PartitionWiseValidationTest extends PartitionTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure,
+            runCleanups(failure,
                     () -> executeAsOwner("DROP INDEX IF EXISTS "
                             + PARTITION_SCHEMA + "." + index),
                     () -> executeAsOwner("CREATE UNIQUE INDEX " + index + " ON "

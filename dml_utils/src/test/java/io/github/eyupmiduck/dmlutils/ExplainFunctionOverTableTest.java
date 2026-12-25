@@ -214,8 +214,8 @@ class ExplainFunctionOverTableTest extends PostgresTestBase {
                 FN_SCHEMA, "mark_mixed", new String[]{"7", "a"}, new String[]{"7", "b"}, false, null, ChunkingStrategy.primary_key, null, false, null);
 
         assertEquals(1, plans.size(), "one row for the explicit chunk");
-        assertEquals("chunk_non_final", plans.get(0).getOPlanKind());
-        String sql = plans.get(0).getOSqlText();
+        assertEquals("chunk_non_final", plans.getFirst().getOPlanKind());
+        String sql = plans.getFirst().getOSqlText();
         assertTrue(sql.contains("SELECT public.mark_mixed(t.a, t.b)"),
                 "the plan explains the per-row function call");
         assertTrue(sql.matches("(?s).*t\\.a = '7'::bigint.*t\\.b >= 'a'::text.*t\\.b < 'b'::text.*"),
@@ -234,8 +234,8 @@ class ExplainFunctionOverTableTest extends PostgresTestBase {
                 FN_SCHEMA, "mark_mixed", new String[]{"7", "a"}, new String[]{"7", "b"}, false, "t.b = 'x'", ChunkingStrategy.primary_key, null, false, null);
 
         assertEquals(1, plans.size(), "one row for the explicit chunk");
-        assertEquals("chunk_non_final", plans.get(0).getOPlanKind());
-        assertTrue(plans.get(0).getOSqlText().matches("(?s).*AND \\(t\\.b = 'x'\\s*\\).*"),
+        assertEquals("chunk_non_final", plans.getFirst().getOPlanKind());
+        assertTrue(plans.getFirst().getOSqlText().matches("(?s).*AND \\(t\\.b = 'x'\\s*\\).*"),
                 "the chunk predicate ANDs the filter");
     }
 
@@ -275,8 +275,8 @@ class ExplainFunctionOverTableTest extends PostgresTestBase {
                 null, true, 1);
 
         assertEquals(3, plans.size());
-        assertEquals(1, plans.get(0).getOLeafOrdinal());
-        String leafName = plans.get(0).getOLeafName();
+        assertEquals(1, plans.getFirst().getOLeafOrdinal());
+        String leafName = plans.getFirst().getOLeafName();
         assertNotNull(leafName);
         assertTrue(plans.get(0).getOSqlText().contains(leafName));
         assertTrue(plans.get(1).getOSqlText().contains(leafName));
@@ -297,10 +297,10 @@ class ExplainFunctionOverTableTest extends PostgresTestBase {
                 "test_partitioned_range_ordered_key_idx", true, 1);
 
         assertEquals(1, plans.size());
-        assertEquals(1, plans.get(0).getOLeafOrdinal());
-        String leafName = plans.get(0).getOLeafName();
+        assertEquals(1, plans.getFirst().getOLeafOrdinal());
+        String leafName = plans.getFirst().getOLeafName();
         assertNotNull(leafName);
-        assertTrue(plans.get(0).getOSqlText().contains(leafName));
+        assertTrue(plans.getFirst().getOSqlText().contains(leafName));
     }
 
 

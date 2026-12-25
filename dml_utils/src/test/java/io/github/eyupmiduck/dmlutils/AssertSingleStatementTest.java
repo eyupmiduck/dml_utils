@@ -115,8 +115,8 @@ class AssertSingleStatementTest extends PostgresTestBase {
     void treatsAnEContinuingAnIdentifierAsText() {
         accepts("SELECT xE'a\\'");
         rejectsMultipleStatements("SELECT xE'a\\'; SELECT 2'");
-        accepts("SELECT \u00e9E'a\\'");
-        rejectsMultipleStatements("SELECT \u00e9E'a\\'; SELECT 2'");
+        accepts("SELECT éE'a\\'");
+        rejectsMultipleStatements("SELECT éE'a\\'; SELECT 2'");
     }
 
     /**
@@ -140,7 +140,7 @@ class AssertSingleStatementTest extends PostgresTestBase {
         accepts("SELECT 0 AS a$b$");
         rejectsMultipleStatements("SELECT 0 AS a$b$; SELECT 2");
         // A non-ASCII identifier character also blocks the opener.
-        rejectsMultipleStatements("SELECT 0 AS a\u00e9$$; SELECT 2$$");
+        rejectsMultipleStatements("SELECT 0 AS aé$$; SELECT 2$$");
     }
 
     /**
@@ -149,7 +149,7 @@ class AssertSingleStatementTest extends PostgresTestBase {
      */
     @Test
     void acceptsANonAsciiDollarTag() {
-        accepts("SELECT $t\u00e4g$a;b$t\u00e4g$");
+        accepts("SELECT $täg$a;b$täg$");
     }
 
     /**

@@ -164,7 +164,7 @@ class CancelMigrationRunTest extends PostgresTestBase {
     void archivingAnUnfinishedRunCancelsItAndCancelIsANoOp() {
         seedBigint(1, 2);
         String label = uniqueLabel("cancel-archived");
-        Long runId = populateSingleRelation(label, TEMPLATE, 2);
+        long runId = populateSingleRelation(label, TEMPLATE, 2);
         Routines.archiveMigrationRun(dsl.configuration(), label);
 
         assertNotNull(migrationRun(runId).getCancelledAt(),
@@ -205,7 +205,7 @@ class CancelMigrationRunTest extends PostgresTestBase {
         List<MigrationRunSummaryRecord> summary =
                 Routines.migrationRunSummary(dsl.configuration(), label);
         assertEquals(1, summary.size());
-        assertNotNull(summary.get(0).getCancelledAt(), "the summary exposes cancelled_at");
+        assertNotNull(summary.getFirst().getCancelledAt(), "the summary exposes cancelled_at");
     }
 
     /**

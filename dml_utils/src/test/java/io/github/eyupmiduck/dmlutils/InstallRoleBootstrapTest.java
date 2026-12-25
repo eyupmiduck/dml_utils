@@ -122,9 +122,8 @@ class InstallRoleBootstrapTest extends PostgresTestBase {
                 failure = error;
                 throw error;
             } finally {
-                Throwable primaryFailure = failure;
-                runCleanups(primaryFailure,
-                        () -> winner.rollback(),
+                runCleanups(failure,
+                        winner::rollback,
                         () -> awaitLoserFinished(call, loserPid),
                         () -> dropRole(database, role));
             }

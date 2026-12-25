@@ -740,12 +740,12 @@ class MigrationBoundaryValidationTest extends PostgresTestBase {
         return populateByNames(table.getSchema().getName(), table.getName(), label, chunkSize);
     }
 
-    private long populateByNames(String schema, String table, Integer chunkSize) {
-        return populateByNames(schema, table, uniqueLabel(), chunkSize, 1);
+    private void populateByNames(String schema, String table, Integer chunkSize) {
+        populateByNames(schema, table, uniqueLabel(), chunkSize, 1);
     }
 
-    private long populateByNames(String schema, String table, Integer chunkSize, Integer threads) {
-        return populateByNames(schema, table, uniqueLabel(), chunkSize, threads);
+    private void populateByNames(String schema, String table, Integer chunkSize, Integer threads) {
+        populateByNames(schema, table, uniqueLabel(), chunkSize, threads);
     }
 
     private long populateByNames(String schema, String table, String label, Integer chunkSize) {
@@ -758,8 +758,8 @@ class MigrationBoundaryValidationTest extends PostgresTestBase {
                 dsl.configuration(), schema, table, label, SQL_TEXT, chunkSize, threads, ChunkingStrategy.primary_key, "t", 0, null, false, 3, 1000, true);
     }
 
-    private long populateWithRetryPolicy(Integer maxRetries, Integer retryBackoff) {
-        return Routines.populateMigrationBoundaries(
+    private void populateWithRetryPolicy(Integer maxRetries, Integer retryBackoff) {
+        Routines.populateMigrationBoundaries(
                 dsl.configuration(), FIXTURE_SCHEMA, TEST_BIGINT.getName(), uniqueLabel(),
                 SQL_TEXT, 1, 1, ChunkingStrategy.primary_key, "t", 0, null, false,
                 maxRetries, retryBackoff, true);

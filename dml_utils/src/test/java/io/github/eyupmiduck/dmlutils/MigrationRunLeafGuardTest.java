@@ -45,7 +45,7 @@ class MigrationRunLeafGuardTest extends PostgresTestBase {
      * @param statement   the statement to run
      */
     private static void assertRejected(String sqlState, String messagePart, Executable statement) {
-        DataAccessException error = assertThrows(DataAccessException.class, statement::execute);
+        DataAccessException error = assertThrows(DataAccessException.class, statement);
         String message = error.getMessage() == null ? "" : error.getMessage();
         assertEquals(sqlState, sqlState(error),
                 () -> "unexpected SQLSTATE for message: " + message);

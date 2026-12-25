@@ -124,7 +124,7 @@ class PauseMigrationRunTest extends PostgresTestBase {
         seedBigint(1, 2);
         String label = uniqueLabel("pause-completed");
         runToCompletion(label);
-        Long runId = runId(label);
+        long runId = runId(label);
         assertNotNull(migrationRun(runId).getCompletedAt(), "the run completed");
 
         assertNull(Routines.pauseMigrationRun(dsl.configuration(), label));
@@ -144,7 +144,7 @@ class PauseMigrationRunTest extends PostgresTestBase {
     void doesNotPauseATerminalRun(String action) {
         seedBigint(1, 2);
         String label = uniqueLabel("pause-" + action);
-        Long runId = populateSingleRelation(label, TEMPLATE, 2);
+        long runId = populateSingleRelation(label, TEMPLATE, 2);
         assertNotNull(switch (action) {
             case "cancel" -> Routines.cancelMigrationRun(dsl.configuration(), label);
             case "archive" -> Routines.archiveMigrationRun(dsl.configuration(), label);
@@ -164,7 +164,7 @@ class PauseMigrationRunTest extends PostgresTestBase {
     void cancelClearsAPause() {
         seedBigint(1, 2);
         String label = uniqueLabel("pause-cancel");
-        Long runId = populateSingleRelation(label, TEMPLATE, 2);
+        long runId = populateSingleRelation(label, TEMPLATE, 2);
         assertNotNull(Routines.pauseMigrationRun(dsl.configuration(), label));
 
         assertNotNull(Routines.cancelMigrationRun(dsl.configuration(), label));
@@ -181,7 +181,7 @@ class PauseMigrationRunTest extends PostgresTestBase {
     void completeClearsAPause() {
         seedBigint(1, 2, 3);
         String label = uniqueLabel("pause-complete");
-        Long runId = populateSingleRelation(label, TEMPLATE, 2);
+        long runId = populateSingleRelation(label, TEMPLATE, 2);
         var rows = boundaries(runId);
         for (int i = 0; i < totalChunks(runId); i++) {
             io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines.completeMigrationBoundary(
@@ -205,7 +205,7 @@ class PauseMigrationRunTest extends PostgresTestBase {
     void archiveClearsAPause() {
         seedBigint(1, 2);
         String label = uniqueLabel("pause-archive");
-        Long runId = populateSingleRelation(label, TEMPLATE, 2);
+        long runId = populateSingleRelation(label, TEMPLATE, 2);
         assertNotNull(Routines.pauseMigrationRun(dsl.configuration(), label));
 
         assertNotNull(Routines.archiveMigrationRun(dsl.configuration(), label));

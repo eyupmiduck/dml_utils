@@ -8,6 +8,7 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
 
+import java.io.Serial;
 import java.sql.Connection;
 import java.util.Collection;
 import java.util.List;
@@ -185,6 +186,7 @@ class PrivilegeTest extends PrivilegeContract {
      * Sentinel thrown to roll back the transactional rollback-script run.
      */
     private static final class RollbackTransaction extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         private RollbackTransaction() {

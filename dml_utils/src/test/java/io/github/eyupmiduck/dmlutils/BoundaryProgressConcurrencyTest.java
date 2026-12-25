@@ -151,11 +151,9 @@ class BoundaryProgressConcurrencyTest extends PostgresTestBase {
      * Multi-worker runs at 4 threads and at the highest available count up to 16
      * complete every boundary exactly once, collapse to one exact reconciliation
      * shard on finalization, and keep progress and summary consistent.
-     *
-     * @throws Exception if the run fails
      */
     @Test
-    void highThreadRunAggregatesShardsAndCompletesExactlyOnce() throws Exception {
+    void highThreadRunAggregatesShardsAndCompletesExactlyOnce() {
         int fourThreads = threadsUpTo(4, 2);
         int cappedThreads = threadsUpTo(16, 2);
         Set<Integer> threadCounts = new LinkedHashSet<>();
@@ -303,11 +301,9 @@ class BoundaryProgressConcurrencyTest extends PostgresTestBase {
      * A failed multi-worker run keeps progress equal to its completed boundaries
      * and shard aggregate, records the error, and leaves no worker lock or shard
      * orphan behind after archive/delete cleanup.
-     *
-     * @throws Exception if setup or cleanup fails
      */
     @Test
-    void failedRunLeavesConsistentProgressAndCleansUpShards() throws Exception {
+    void failedRunLeavesConsistentProgressAndCleansUpShards() {
         int threads = threadsUpTo(4, 2);
         dsl.execute("INSERT INTO dml_utils_fixtures.test_bigint (id)"
                 + " SELECT g FROM generate_series(1, 16) AS g");

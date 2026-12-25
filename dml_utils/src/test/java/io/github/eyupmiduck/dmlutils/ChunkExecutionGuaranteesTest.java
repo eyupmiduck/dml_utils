@@ -302,7 +302,7 @@ class ChunkExecutionGuaranteesTest extends PostgresTestBase {
         }
         assertEquals(run.getTotalChunks(), run.getTotalChunksCompleted(),
                 "every chunk is counted complete");
-        assertEquals((long) testCase.expectedRows(), run.getTotalRowsAffected(),
+        assertEquals(testCase.expectedRows(), run.getTotalRowsAffected(),
                 "total_rows_affected equals the source row count");
         assertNotNull(run.getStartedAt(), "the run records started_at");
         assertNotNull(run.getCompletedAt(), "the run completed");

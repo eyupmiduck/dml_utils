@@ -10,6 +10,7 @@ import org.jooq.impl.DSL;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.Serial;
 import java.sql.Connection;
 import java.sql.Statement;
 
@@ -308,6 +309,7 @@ class AssertLiveLeafMatchesManifestTest extends PartitionTestBase {
      * Sentinel thrown to roll back the lock-holding transaction.
      */
     private static final class RollbackTransaction extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         private RollbackTransaction() {

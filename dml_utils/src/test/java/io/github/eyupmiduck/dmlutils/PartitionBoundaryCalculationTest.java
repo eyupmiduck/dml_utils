@@ -515,7 +515,7 @@ class PartitionBoundaryCalculationTest extends PartitionTestBase {
                                 leaf.getRelationFilepath(), "pending")
                         .execute();
             }
-            return inserted.longValue();
+            return inserted;
         });
     }
 

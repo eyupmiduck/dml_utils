@@ -192,9 +192,8 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
      *
      * @param coordinator the coordinator connection
      * @param runId       the run id
-     * @throws SQLException if the unlock call fails
      */
-    private void releaseProcessingLock(Connection coordinator, long runId) throws SQLException {
+    private void releaseProcessingLock(Connection coordinator, long runId) {
         io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines
                 .releaseMigrationRunProcessingLock(
                         DSL.using(coordinator, SQLDialect.POSTGRES).configuration(), runId);

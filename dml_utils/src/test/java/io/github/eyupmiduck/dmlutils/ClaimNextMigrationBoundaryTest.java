@@ -319,11 +319,9 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
     /**
      * All outputs are NULL when every chunk is completed and only the terminal
      * boundary remains, and when the run was cancelled.
-     *
-     * @throws Exception if a connection fails
      */
     @Test
-    void returnsAllNullsWhenExhaustedOrCancelled() throws Exception {
+    void returnsAllNullsWhenExhaustedOrCancelled() {
         seedBigint(1, 2, 3);
         long completedRun = populate(TEST_BIGINT, ChunkingStrategy.primary_key, null, 1);
         long total = migrationRun(completedRun).getTotalChunks();
@@ -390,7 +388,7 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
                 assertEquals(Long.valueOf(expected), boundaryNo,
                         "claimed boundary number for boundary " + expected);
                 Boolean hasMore = claim.getOHasMore();
-                assertEquals(Boolean.valueOf(expected < total - 1), hasMore,
+                assertEquals(expected < total - 1, hasMore,
                         "has-more flag for boundary " + expected);
                 assertEquals(boundaryOf(tx, runId, expected).getLeafOrdinal(),
                         claim.getOLeafOrdinal());
@@ -407,7 +405,7 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
                 }
                 Boolean isFinal = claim.getOIsFinal();
                 Boolean previouslyFinal = finalByLeaf.put(leafOrdinal, isFinal);
-                assertFalse(Boolean.TRUE.equals(previouslyFinal),
+                assertNotEquals(Boolean.TRUE, previouslyFinal,
                         "a leaf must not claim another chunk after its final chunk");
                 if (Boolean.TRUE.equals(isFinal)) {
                     assertArrayEquals(Routines.migrationKeyValues(tx.configuration(),
@@ -425,7 +423,7 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
         assertEquals(expectedLeafOrder, claimedLeafOrder,
                 "claims must walk leaves in manifest order for " + strategy);
         for (int ordinal : expectedLeafOrder) {
-            assertTrue(Boolean.TRUE.equals(finalByLeaf.get(ordinal)),
+            assertEquals(Boolean.TRUE, finalByLeaf.get(ordinal),
                     "last chunk of leaf " + ordinal + " is final for " + strategy);
         }
     }
@@ -465,10 +463,10 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
             setRole(callerConnection, "dml_utils_caller");
             DSLContext caller = DSL.using(callerConnection, SQLDialect.POSTGRES);
 
-            assertFalse(Boolean.TRUE.equals(dsl.fetchOne(
+            assertNotEquals(Boolean.TRUE, dsl.fetchOne(
                                     "SELECT pg_catalog.has_table_privilege('dml_utils_caller',"
                                             + " 'dml_utils_data.migration_boundary', 'UPDATE')")
-                            .get(0, Boolean.class)),
+                            .get(0, Boolean.class),
                     "this test proves the claim does not need direct UPDATE privileges");
             ClaimNextMigrationBoundary claim = claimNext(caller, run, keyKinds);
             assertEquals(0L, claim.getOBoundaryNo());
@@ -502,11 +500,9 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
      * Recording a retryable failure persists the attempt-scoped retry count and
      * future retry_after; the same attempt cannot claim the boundary during the
      * backoff, while a new attempt lazily resets the retry state and claims it.
-     *
-     * @throws Exception if a connection fails
      */
     @Test
-    void persistedRetryBackoffBlocksSameAttemptAndResetsForNewAttempt() throws Exception {
+    void persistedRetryBackoffBlocksSameAttemptAndResetsForNewAttempt() {
         seedBigint(1);
         long runId = populate(TEST_BIGINT, ChunkingStrategy.primary_key, null, 1);
         MigrationRunRecord run = migrationRun(runId);
@@ -582,10 +578,10 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
             callerConnection.setAutoCommit(true);
             setRole(callerConnection, "dml_utils_caller");
             DSLContext caller = DSL.using(callerConnection, SQLDialect.POSTGRES);
-            assertFalse(Boolean.TRUE.equals(dsl.fetchOne(
+            assertNotEquals(Boolean.TRUE, dsl.fetchOne(
                                     "SELECT pg_catalog.has_table_privilege('dml_utils_caller',"
                                             + " 'dml_utils_data.migration_boundary', 'UPDATE')")
-                            .get(0, Boolean.class)),
+                            .get(0, Boolean.class),
                     "this test proves the recorder does not need direct UPDATE privileges");
             assertEquals(1, Routines.recordMigrationBoundaryRetry(
                     caller.configuration(), runId, 0L, ATTEMPT_STARTED_AT, 0));
@@ -596,11 +592,9 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
      * Claiming a fresh boundary that has never failed retryably leaves its retry
      * state NULL/0/NULL unchanged, so the normal success path avoids an extra
      * reset update.
-     *
-     * @throws Exception if a connection fails
      */
     @Test
-    void freshClaimLeavesRetryStateUntouched() throws Exception {
+    void freshClaimLeavesRetryStateUntouched() {
         seedBigint(1);
         long runId = populate(TEST_BIGINT, ChunkingStrategy.primary_key, null, 1);
         MigrationRunRecord run = migrationRun(runId);
@@ -706,10 +700,10 @@ class ClaimNextMigrationBoundaryTest extends PartitionTestBase {
                 assertNotNull(claim.getOBoundaryNo(), "expected boundary " + expected);
                 assertEquals(expected, claim.getOBoundaryNo().longValue());
                 assertNotNull(claim.getOClaimedAt());
-                assertEquals(expected < total - 1, claim.getOHasMore().booleanValue(),
+                assertEquals(expected < total - 1, claim.getOHasMore(),
                         "o_has_more reflects remaining pending chunk starts");
                 if (!run.getPartitionWise()) {
-                    assertEquals(expected == total - 1, claim.getOIsFinal().booleanValue(),
+                    assertEquals(expected == total - 1, claim.getOIsFinal(),
                             "the NOT EXISTS final flag matches the max-based rule");
                 }
                 assertEquals(boundaryOf(tx, runId, expected).getLeafOrdinal(),

@@ -10,6 +10,7 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
 
+import java.io.Serial;
 import java.sql.Connection;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -1112,16 +1113,16 @@ class MigrationTablesTest extends PostgresTestBase {
                 "the boundary timing update must match its row");
     }
 
-    private <T> int updateLeaf(Long runId, int ordinal, Field<T> field, T value) {
-        return dsl.update(MIGRATION_RUN_LEAF)
+    private <T> void updateLeaf(Long runId, int ordinal, Field<T> field, T value) {
+        dsl.update(MIGRATION_RUN_LEAF)
                 .set(field, value)
                 .where(MIGRATION_RUN_LEAF.RUN_ID.eq(runId))
                 .and(MIGRATION_RUN_LEAF.LEAF_ORDINAL.eq(ordinal))
                 .execute();
     }
 
-    private <T> int updateBoundary(Long runId, long boundaryNo, Field<T> field, T value) {
-        return dsl.update(MIGRATION_BOUNDARY)
+    private <T> void updateBoundary(Long runId, long boundaryNo, Field<T> field, T value) {
+        dsl.update(MIGRATION_BOUNDARY)
                 .set(field, value)
                 .where(MIGRATION_BOUNDARY.RUN_ID.eq(runId))
                 .and(MIGRATION_BOUNDARY.BOUNDARY_NO.eq(boundaryNo))
@@ -2073,6 +2074,7 @@ class MigrationTablesTest extends PostgresTestBase {
     }
 
     private static final class RollbackTransaction extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
     }
 }

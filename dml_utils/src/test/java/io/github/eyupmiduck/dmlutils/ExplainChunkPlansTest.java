@@ -142,11 +142,11 @@ class ExplainChunkPlansTest extends PostgresTestBase {
                 new String[]{"7", "a"}, new String[]{"7", "b"}, false);
 
         assertEquals(1, plans.size(), "one row for the explicit chunk");
-        assertEquals("chunk_non_final", plans.get(0).getOPlanKind());
-        assertTrue(plans.get(0).getOSqlText()
+        assertEquals("chunk_non_final", plans.getFirst().getOPlanKind());
+        assertTrue(plans.getFirst().getOSqlText()
                         .contains("t.a = '7'::bigint AND t.b >= 'a'::text AND t.b < 'b'::text"),
                 "the shared leading column is a prefix equality");
-        assertNotNull(plans.get(0).getOPlan(), "the row carries the JSON plan");
+        assertNotNull(plans.getFirst().getOPlan(), "the row carries the JSON plan");
     }
 
     /**
@@ -167,9 +167,9 @@ class ExplainChunkPlansTest extends PostgresTestBase {
                 columns, kinds, start, end, false);
 
         assertEquals(1, plans.size(), "one row for the explicit chunk");
-        assertEquals(runnerSql, plans.get(0).getOSqlText(),
+        assertEquals(runnerSql, plans.getFirst().getOSqlText(),
                 "the explain path must explain the runner's exact SQL");
-        assertNotNull(plans.get(0).getOPlan(), "the row carries the JSON plan");
+        assertNotNull(plans.getFirst().getOPlan(), "the row carries the JSON plan");
     }
 
     /**

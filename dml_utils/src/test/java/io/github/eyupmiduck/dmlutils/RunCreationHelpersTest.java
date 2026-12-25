@@ -137,7 +137,7 @@ class RunCreationHelpersTest extends PartitionTestBase {
      * the blocks filepaths.
      */
     @Test
-    void snapshotsThePartitionManifest() throws Exception {
+    void snapshotsThePartitionManifest() {
         long runId = insertRunRow(ChunkingStrategy.blocks, true, 2);
         Routines.snapshotPartitionLeafManifest(dsl.configuration(), runId,
                 PARTITION_SCHEMA, "test_partitioned_range", ChunkingStrategy.blocks, null);

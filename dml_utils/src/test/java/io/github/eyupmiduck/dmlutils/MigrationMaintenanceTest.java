@@ -232,7 +232,7 @@ class MigrationMaintenanceTest extends PostgresTestBase {
         List<MigrationRunSummaryRecord> summaries = Routines.migrationRunSummary(
                 dsl.configuration(), label);
         assertEquals(1, summaries.size(), "one row per run for the label");
-        MigrationRunSummaryRecord summary = summaries.get(0);
+        MigrationRunSummaryRecord summary = summaries.getFirst();
 
         assertNotNull(summary);
         assertEquals(runId, summary.getRunId().longValue());
@@ -281,7 +281,7 @@ class MigrationMaintenanceTest extends PostgresTestBase {
         List<MigrationRunSummaryRecord> summaries = Routines.migrationRunSummary(
                 dsl.configuration(), label);
         assertEquals(1, summaries.size(), "the label has one run");
-        MigrationRunSummaryRecord summary = summaries.get(0);
+        MigrationRunSummaryRecord summary = summaries.getFirst();
 
         assertEquals(3L, summary.getBoundaryCount().longValue());
         assertEquals(2L, summary.getCompletedBoundaryCount().longValue(),
@@ -313,7 +313,7 @@ class MigrationMaintenanceTest extends PostgresTestBase {
 
         assertEquals(2, summaries.size(), "one row per run for the label");
         assertEquals(List.of(first, second),
-                summaries.stream().map(s -> s.getRunId().longValue()).toList(),
+                summaries.stream().map(MigrationRunSummaryRecord::getRunId).toList(),
                 "the rows are ordered by run id");
     }
 
@@ -361,16 +361,16 @@ class MigrationMaintenanceTest extends PostgresTestBase {
 
         assertEquals(3, boundaries.size(), "two chunk starts plus the terminal boundary");
         assertEquals(List.of(0L, 1L, 2L),
-                boundaries.stream().map(b -> b.getBoundaryNo().longValue()).toList());
-        assertEquals(1L, boundaries.get(0).getBoundaryId().getBigintValues()[0].longValue(),
+                boundaries.stream().map(MigrationBoundariesRecord::getBoundaryNo).toList());
+        assertEquals(1L, boundaries.getFirst().getBoundaryId().getBigintValues()[0].longValue(),
                 "the first boundary packs the first id");
-        assertNotNull(boundaries.get(0).getStartedAt(), "the completed chunk has a start");
-        assertTrue(started.isEqual(boundaries.get(0).getStartedAt()),
+        assertNotNull(boundaries.getFirst().getStartedAt(), "the completed chunk has a start");
+        assertTrue(started.isEqual(boundaries.getFirst().getStartedAt()),
                 "the boundary start value comes through");
-        assertNotNull(boundaries.get(0).getCompletedAt(), "the completed chunk has a timestamp");
-        assertEquals(0L, boundaries.get(0).getRowsAffected().longValue(),
+        assertNotNull(boundaries.getFirst().getCompletedAt(), "the completed chunk has a timestamp");
+        assertEquals(0L, boundaries.getFirst().getRowsAffected().longValue(),
                 "the completed chunk records its row count");
-        assertNotNull(boundaries.get(0).getDurationMs(),
+        assertNotNull(boundaries.getFirst().getDurationMs(),
                 "a completed chunk records its duration");
         assertNull(boundaries.get(0).getLeafOrdinal(),
                 "a non-partitioned boundary has no leaf");
