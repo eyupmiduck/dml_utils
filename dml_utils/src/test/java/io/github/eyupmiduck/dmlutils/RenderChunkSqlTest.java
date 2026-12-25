@@ -976,11 +976,11 @@ class RenderChunkSqlTest extends PostgresTestBase {
 
     private long countRows(String selectSql) {
         return dsl.fetch("SELECT count(*) FROM (" + selectSql + ") AS counted")
-                .get(0).get(0, Long.class);
+                .getFirst().get(0, Long.class);
     }
 
     private String explainPlan(String sql) {
-        return dsl.fetch("EXPLAIN (FORMAT JSON) " + sql).get(0).get(0, String.class);
+        return dsl.fetch("EXPLAIN (FORMAT JSON) " + sql).getFirst().get(0, String.class);
     }
 
     private long estimateRows(String sql) {

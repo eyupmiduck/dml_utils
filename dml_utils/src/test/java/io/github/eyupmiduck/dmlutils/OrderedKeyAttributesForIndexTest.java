@@ -57,8 +57,8 @@ class OrderedKeyAttributesForIndexTest extends PartitionTestBase {
                 attributes(TABLE, "test_ordered_key_created_at_id_idx");
 
         assertEquals(2, rows.size());
-        assertEquals(1, rows.get(0).getOrdinality());
-        assertEquals("created_at", rows.get(0).getColumnName());
+        assertEquals(1, rows.getFirst().getOrdinality());
+        assertEquals("created_at", rows.getFirst().getColumnName());
         assertEquals("timestamptz", rows.get(0).getKeyKind());
         assertColumnType(rows.get(0), "timestamptz");
         assertEquals(2, rows.get(1).getOrdinality());

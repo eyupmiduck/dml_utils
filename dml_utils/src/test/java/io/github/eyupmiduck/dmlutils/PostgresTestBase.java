@@ -209,17 +209,15 @@ abstract class PostgresTestBase extends io.github.eyupmiduck.changelogvalidator.
             Database database = DatabaseFactory.getInstance()
                     .findCorrectDatabaseImplementation(
                             new JdbcConnection(closeIgnoring(admin)));
-            database.setDefaultSchemaName("public");
-            database.setLiquibaseSchemaName(LIQUIBASE_SCHEMA);
-            database.setDatabaseChangeLogTableName("ddl_utils_databasechangelog");
-            database.setDatabaseChangeLogLockTableName("ddl_utils_databasechangeloglock");
-            try {
+            try (database) {
+                database.setDefaultSchemaName("public");
+                database.setLiquibaseSchemaName(LIQUIBASE_SCHEMA);
+                database.setDatabaseChangeLogTableName("ddl_utils_databasechangelog");
+                database.setDatabaseChangeLogLockTableName("ddl_utils_databasechangeloglock");
                 new Liquibase(
                         "db/changelog-install/ddl-utils/db/changelog/db.changelog-master.xml",
                         new ClassLoaderResourceAccessor(),
                         database).update();
-            } finally {
-                database.close();
             }
         } catch (Exception error) {
             throw new SQLException("could not install ddl_utils", error);

@@ -383,7 +383,7 @@ class PopulateMigrationBoundariesTest extends PostgresTestBase {
         long runId = populate(TEST_COMPOSITE_THREE, 4);
 
         List<MigrationBoundaryRecord> actual = boundaries(runId);
-        MigrationBoundaryRecord first = actual.get(0);
+        MigrationBoundaryRecord first = actual.getFirst();
         assertArrayEquals(new Long[]{7L, null, null}, first.getBoundaryId().getBigintValues(),
                 "the integer (first key part) lands at array index 0; the other positions stay NULL");
         assertArrayEquals(new String[]{null, "x", null}, first.getBoundaryId().getTextValues(),
@@ -404,7 +404,7 @@ class PopulateMigrationBoundariesTest extends PostgresTestBase {
 
         long runId = populate(TEST_COMPOSITE_PK, 4);
 
-        MigrationBoundaryRecord first = boundaries(runId).get(0);
+        MigrationBoundaryRecord first = boundaries(runId).getFirst();
         assertArrayEquals(new Long[]{1L, 2L}, first.getBoundaryId().getBigintValues(),
                 "both bigint key parts share the bigint array, in key order");
         assertNull(first.getBoundaryId().getTextValues(), "the unused text array stays NULL");

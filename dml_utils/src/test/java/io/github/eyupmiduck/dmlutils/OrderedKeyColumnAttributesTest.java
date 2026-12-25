@@ -38,7 +38,7 @@ class OrderedKeyColumnAttributesTest extends PostgresTestBase {
                 columns(TABLE, "test_ordered_key_created_at_id_idx");
 
         assertEquals(2, rows.size());
-        assertEquals(1, rows.get(0).getOrdinality());
+        assertEquals(1, rows.getFirst().getOrdinality());
         assertEquals("created_at", rows.get(0).getColumnName());
         assertEquals("timestamptz", rows.get(0).getKeyKind());
         assertEquals(2, rows.get(1).getOrdinality());

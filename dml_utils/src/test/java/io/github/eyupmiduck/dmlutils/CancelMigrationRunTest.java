@@ -205,7 +205,7 @@ class CancelMigrationRunTest extends PostgresTestBase {
         List<MigrationRunSummaryRecord> summary =
                 Routines.migrationRunSummary(dsl.configuration(), label);
         assertEquals(1, summary.size());
-        assertNotNull(summary.get(0).getCancelledAt(), "the summary exposes cancelled_at");
+        assertNotNull(summary.getFirst().getCancelledAt(), "the summary exposes cancelled_at");
     }
 
     /**

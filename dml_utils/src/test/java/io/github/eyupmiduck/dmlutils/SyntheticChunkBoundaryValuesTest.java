@@ -43,12 +43,12 @@ class SyntheticChunkBoundaryValuesTest extends PostgresTestBase {
     @Test
     void returnsPairsForTextAndUuidKeys() {
         SyntheticChunkBoundaryValuesRecord text = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"text"}, 10L).get(0);
+                dsl.configuration(), new String[]{"text"}, 10L).getFirst();
         assertArrayEquals(new String[]{"a"}, text.getOStartValues());
         assertArrayEquals(new String[]{"b"}, text.getOEndValues());
 
         SyntheticChunkBoundaryValuesRecord uuid = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"uuid"}, 10L).get(0);
+                dsl.configuration(), new String[]{"uuid"}, 10L).getFirst();
         assertArrayEquals(new String[]{"00000000-0000-0000-0000-000000000000"},
                 uuid.getOStartValues());
         assertArrayEquals(new String[]{"00000000-0000-0000-0000-000000000001"},
@@ -62,7 +62,7 @@ class SyntheticChunkBoundaryValuesTest extends PostgresTestBase {
     @Test
     void returnsAPairForATimestamptzKey() {
         SyntheticChunkBoundaryValuesRecord timestamptz = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"timestamptz"}, 10L).get(0);
+                dsl.configuration(), new String[]{"timestamptz"}, 10L).getFirst();
         assertArrayEquals(new String[]{"2026-01-01T00:00:00Z"},
                 timestamptz.getOStartValues());
         assertArrayEquals(new String[]{"2026-01-02T00:00:00Z"},
@@ -75,7 +75,7 @@ class SyntheticChunkBoundaryValuesTest extends PostgresTestBase {
     @Test
     void returnsAHexPairForAByteaKey() {
         SyntheticChunkBoundaryValuesRecord bytea = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"bytea"}, 10L).get(0);
+                dsl.configuration(), new String[]{"bytea"}, 10L).getFirst();
         assertArrayEquals(new String[]{"00"}, bytea.getOStartValues());
         assertArrayEquals(new String[]{"01"}, bytea.getOEndValues());
     }
@@ -87,7 +87,7 @@ class SyntheticChunkBoundaryValuesTest extends PostgresTestBase {
     @Test
     void alignsEachPositionWithItsKindForCompositeKeys() {
         SyntheticChunkBoundaryValuesRecord row = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"bigint", "text"}, 5L).get(0);
+                dsl.configuration(), new String[]{"bigint", "text"}, 5L).getFirst();
 
         assertArrayEquals(new String[]{"0", "a"}, row.getOStartValues());
         assertArrayEquals(new String[]{"5", "b"}, row.getOEndValues());
@@ -100,7 +100,7 @@ class SyntheticChunkBoundaryValuesTest extends PostgresTestBase {
     @Test
     void alignsAFourColumnKey() {
         SyntheticChunkBoundaryValuesRecord row = Routines.syntheticChunkBoundaryValues(
-                dsl.configuration(), new String[]{"text", "text", "bytea", "text"}, 5L).get(0);
+                dsl.configuration(), new String[]{"text", "text", "bytea", "text"}, 5L).getFirst();
 
         assertArrayEquals(new String[]{"a", "a", "00", "a"}, row.getOStartValues());
         assertArrayEquals(new String[]{"b", "b", "01", "b"}, row.getOEndValues());

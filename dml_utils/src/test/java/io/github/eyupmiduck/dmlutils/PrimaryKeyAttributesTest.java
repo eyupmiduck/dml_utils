@@ -85,7 +85,7 @@ class PrimaryKeyAttributesTest extends PostgresTestBase {
             List<PrimaryKeyAttributesRecord> rows = Routines.primaryKeyAttributes(
                     dsl.configuration(), FIXTURE_SCHEMA, table);
             assertEquals(1, rows.size(), table + " has a one-column key");
-            assertEquals("bigint", rows.get(0).getKeyKind(), table);
+            assertEquals("bigint", rows.getFirst().getKeyKind(), table);
         }
     }
 
@@ -99,7 +99,7 @@ class PrimaryKeyAttributesTest extends PostgresTestBase {
                 dsl.configuration(), FIXTURE_SCHEMA, "test_numeric");
 
         assertEquals(1, rows.size());
-        assertNull(rows.get(0).getKeyKind(), "a numeric key has no supported kind");
+        assertNull(rows.getFirst().getKeyKind(), "a numeric key has no supported kind");
     }
 
     /**
@@ -111,7 +111,7 @@ class PrimaryKeyAttributesTest extends PostgresTestBase {
                 dsl.configuration(), FIXTURE_SCHEMA, "test_timestamptz_pk");
 
         assertEquals(1, rows.size());
-        assertAttribute(rows.get(0), 1, "created_at", "timestamptz");
+        assertAttribute(rows.getFirst(), 1, "created_at", "timestamptz");
     }
 
     /**
@@ -137,7 +137,7 @@ class PrimaryKeyAttributesTest extends PostgresTestBase {
         List<PrimaryKeyAttributesRecord> single = Routines.primaryKeyAttributes(
                 dsl.configuration(), FIXTURE_SCHEMA, "test_bytea_pk");
         assertEquals(1, single.size());
-        assertAttribute(single.get(0), 1, "chash", "bytea");
+        assertAttribute(single.getFirst(), 1, "chash", "bytea");
 
         List<PrimaryKeyAttributesRecord> composite = Routines.primaryKeyAttributes(
                 dsl.configuration(), FIXTURE_SCHEMA, "test_bytea_composite_pk");
