@@ -128,13 +128,19 @@ class MigrationErrorTest extends PostgresTestBase {
     }
 
     /**
-     * A null or blank SQLSTATE or message is rejected by the non-null text
-     * domain.
+     * Null and blank SQLSTATE/message values and invalid run/boundary keys are
+     * rejected by the non-null text and key domains.
      */
     @Test
     void rejectsNullAndBlankInputs() {
         Long runId = insertRunWithBoundary();
 
+        assertDomainViolation(() -> Routines.recordMigrationError(
+                dsl.configuration(), null, 0L, "22012", "boom"));
+        assertDomainViolation(() -> Routines.recordMigrationError(
+                dsl.configuration(), runId, null, "22012", "boom"));
+        assertDomainViolation(() -> Routines.recordMigrationError(
+                dsl.configuration(), runId, -1L, "22012", "boom"));
         assertDomainViolation(() -> Routines.recordMigrationError(
                 dsl.configuration(), runId, 0L, null, "boom"));
         assertDomainViolation(() -> Routines.recordMigrationError(

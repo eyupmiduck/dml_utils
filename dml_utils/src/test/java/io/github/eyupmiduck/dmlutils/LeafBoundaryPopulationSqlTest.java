@@ -239,11 +239,4 @@ class LeafBoundaryPopulationSqlTest extends PartitionTestBase {
                 ChunkingStrategy.blocks, 2, PARTITION_SCHEMA, "test_partitioned_range_low",
                 0L, 1));
     }
-
-    private void execute(long runId, ChunkingStrategy chunkBy, int chunkSize, int ordinal) {
-        dsl.execute(Routines.leafBoundaryPopulationSql(dsl.configuration(), chunkBy,
-                chunkSize, PARTITION_SCHEMA, "test_partitioned_range_low", runId, ordinal));
-    }
-
-
 }

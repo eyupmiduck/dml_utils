@@ -89,6 +89,7 @@ class ChunkExecutionHorizonTest extends PostgresTestBase {
             long chunksBefore = 0;
             long chunksAfter = 0;
             VacuumReading vacuum = null;
+            long lastSampleAt = 0;
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (!run.isDone()) {
                 if (System.nanoTime() > deadline) {
@@ -140,8 +141,16 @@ class ChunkExecutionHorizonTest extends PostgresTestBase {
                     }
                 }
 
+                lastSampleAt = now;
                 if (!vacuumed && completed >= 3) {
                     vacuumed = true;
+                    // The synchronous VACUUM pauses sampling while workers keep
+                    // their open observations. Close those spans before it so
+                    // its wall-clock time is not charged to a worker snapshot.
+                    for (XminSpan span : spans.values()) {
+                        spanMeasures.close(span, now);
+                    }
+                    spans.clear();
                     chunksBefore = completed;
                     vacuum = vacuumTable(TEST_BIGINT);
                     chunksAfter = completedChunkStarts(runId);
@@ -149,9 +158,10 @@ class ChunkExecutionHorizonTest extends PostgresTestBase {
                 Thread.sleep(50);
             }
             run.get(30, TimeUnit.SECONDS);
-            long finishedAt = System.nanoTime();
+            // Close remaining spans at the last observation timestamp rather
+            // than after the final sleep and completion wait.
             for (XminSpan span : spans.values()) {
-                spanMeasures.close(span, finishedAt);
+                spanMeasures.close(span, lastSampleAt);
             }
 
             assertNotNull(vacuum, "the run ran long enough for a mid-run VACUUM");

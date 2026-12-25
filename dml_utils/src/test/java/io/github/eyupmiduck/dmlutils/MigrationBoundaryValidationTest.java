@@ -571,6 +571,15 @@ class MigrationBoundaryValidationTest extends PostgresTestBase {
                         + "::dml_utils_data.migration_key, ARRAY['timestamptz', 'timestamptz'])"));
         assertSqlState("22023", () -> dsl.fetchOne(
                 "SELECT dml_utils_lib.migration_key_values("
+                        + "ROW(NULL, NULL, NULL, NULL, '[0:1]={1,2}'::bytea[])"
+                        + "::dml_utils_data.migration_key, ARRAY['bytea', 'bytea'])"));
+        assertSqlState("22023", () -> dsl.fetchOne(
+                "SELECT dml_utils_lib.migration_key_values("
+                        + "ROW(NULL, NULL, NULL, NULL,"
+                        + " ARRAY[pg_catalog.decode('01', 'hex')])"
+                        + "::dml_utils_data.migration_key, ARRAY['bytea', 'bytea'])"));
+        assertSqlState("22023", () -> dsl.fetchOne(
+                "SELECT dml_utils_lib.migration_key_values("
                         + "ROW('{}'::bigint[], NULL, NULL, NULL, NULL)"
                         + "::dml_utils_data.migration_key, ARRAY['bigint'])"));
     }

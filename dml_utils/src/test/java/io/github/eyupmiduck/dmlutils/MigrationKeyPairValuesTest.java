@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,6 +101,25 @@ class MigrationKeyPairValuesTest extends PostgresTestBase {
     }
 
     /**
+     * A uuid key column formats both bounds at its key position.
+     */
+    @Test
+    void flattensBothBoundsForAUuidKey() {
+        UUID start = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID end = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        MigrationKeyPairValues values = Routines.migrationKeyPairValues(
+                dsl.configuration(),
+                new MigrationKeyRecord(null, new String[]{"x", null},
+                        new UUID[]{null, start}, null, null),
+                new MigrationKeyRecord(null, new String[]{"y", null},
+                        new UUID[]{null, end}, null, null),
+                new String[]{"text", "uuid"});
+
+        assertArrayEquals(new String[]{"x", start.toString()}, values.getOStartValues());
+        assertArrayEquals(new String[]{"y", end.toString()}, values.getOEndValues());
+    }
+
+    /**
      * A four-column key, the supported maximum and the nexus chunks shape (text,
      * text, bytea, text), keeps each bound's values at their key positions, with
      * the bytea column third as bare hex.
@@ -177,7 +197,8 @@ class MigrationKeyPairValuesTest extends PostgresTestBase {
 
     /**
      * An absent array or a NULL element at a position yields a NULL value there,
-     * keeping the result's arity instead of shifting the later values.
+     * keeping the result's arity and later values in position for multi-column
+     * keys.
      */
     @Test
     void keepsTheArityForAbsentOrNullPositions() {
@@ -189,6 +210,17 @@ class MigrationKeyPairValuesTest extends PostgresTestBase {
 
         assertArrayEquals(new String[]{null}, values.getOStartValues());
         assertArrayEquals(new String[]{null}, values.getOEndValues());
+
+        MigrationKeyPairValues multiColumn = Routines.migrationKeyPairValues(
+                dsl.configuration(),
+                new MigrationKeyRecord(null, new String[]{null, "x"}, null, null, null),
+                new MigrationKeyRecord(new Long[]{null, null}, new String[]{null, "y"},
+                        null, null, null),
+                new String[]{"bigint", "text"});
+        assertArrayEquals(new String[]{null, "x"}, multiColumn.getOStartValues(),
+                "an absent leading array keeps the later value in place");
+        assertArrayEquals(new String[]{null, "y"}, multiColumn.getOEndValues(),
+                "a NULL leading element keeps the later value in place");
     }
 
     /**
@@ -198,13 +230,15 @@ class MigrationKeyPairValuesTest extends PostgresTestBase {
     @Test
     void rejectsUnsupportedOrEmptyKinds() {
         MigrationKeyRecord key = new MigrationKeyRecord(new Long[]{1L}, null, null, null, null);
+        MigrationKeyRecord fiveColumnKey = new MigrationKeyRecord(
+                new Long[]{1L, 2L, 3L, 4L, 5L}, null, null, null, null);
 
         assertSqlState("22023", () -> Routines.migrationKeyPairValues(
                 dsl.configuration(), key, key, new String[]{"numeric"}));
         assertSqlState("22023", () -> Routines.migrationKeyPairValues(
                 dsl.configuration(), key, key, new String[]{}));
         assertSqlState("22023", () -> Routines.migrationKeyPairValues(
-                dsl.configuration(), key, key,
+                dsl.configuration(), fiveColumnKey, fiveColumnKey,
                 new String[]{"bigint", "bigint", "bigint", "bigint", "bigint"}));
         assertSqlState("22023", () -> Routines.migrationKeyPairValues(
                 dsl.configuration(), key, key, null));

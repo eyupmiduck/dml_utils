@@ -242,12 +242,7 @@ class FourColumnKeyTest extends ChunkRenderingTestBase {
      */
     @Test
     void appliesAFunctionOverAFourColumnPrimaryKey() {
-        dsl.execute("CREATE OR REPLACE FUNCTION public.mark_chunk(tenant text, coll text, h bytea,"
-                + " model text) RETURNS void LANGUAGE sql AS $$"
-                + " UPDATE dml_utils_fixtures.test_chunks_four"
-                + " SET payload = coalesce(payload, '') || 'x'"
-                + " WHERE tenant_id = tenant AND collection = coll AND chash = h"
-                + " AND embedding_model = model $$");
+        createFunction("mark_chunk", PLAIN);
         String label = uniqueLabel("four-function");
 
         Routines.runFunctionOverTable(dsl.configuration(), SCHEMA, PLAIN, "public", "mark_chunk",
@@ -294,8 +289,8 @@ class FourColumnKeyTest extends ChunkRenderingTestBase {
 
     /**
      * A function over a four-column key works with the ordered-key strategy: the
-     * wrapper resolves the four-column index and passes the key columns in index
-     * order.
+     * wrapper resolves the four-column primary key for the function call and
+     * forwards the four-column ordered-key index to the chunking engine.
      */
     @Test
     void appliesAFunctionOverAFourColumnOrderedKey() {

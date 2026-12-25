@@ -62,12 +62,13 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
         try (Connection coordinator = openTestConnection();
              Connection launcher = openTestConnection()) {
             int coordinatorPid = acquireProcessingLock(coordinator, runId);
+            WorkerHandle handle = null;
             Throwable failure = null;
             try {
                 launcher.setAutoCommit(true);
                 DSLContext launcherDsl = DSL.using(launcher, SQLDialect.POSTGRES);
                 launcherDsl.execute("SET statement_timeout = '0'");
-                WorkerHandle handle = launchWorker(launcherDsl, runId, coordinatorPid,
+                handle = launchWorker(launcherDsl, runId, coordinatorPid,
                         attempt, WORKER_NO);
                 awaitWorkerSleeping(runId, handle.pid(), WORKER_NO);
 
@@ -93,15 +94,14 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
                 failure = error;
                 throw error;
             } finally {
-                try {
-                    releaseProcessingLock(coordinator, runId);
-                } catch (Exception | Error cleanup) {
-                    if (failure != null) {
-                        failure.addSuppressed(cleanup);
-                    } else {
-                        throw cleanup;
-                    }
-                }
+                WorkerHandle cleanupHandle = handle;
+                runCleanups(failure,
+                        () -> {
+                            if (cleanupHandle != null) {
+                                cleanUpWorker(cleanupHandle.pid());
+                            }
+                        },
+                        () -> releaseProcessingLock(coordinator, runId));
             }
         }
     }
@@ -145,27 +145,14 @@ class ChunkExecutionStopWorkersTest extends PostgresTestBase {
                 failure = error;
                 throw error;
             } finally {
-                try {
-                    if (handle != null) {
-                        cleanUpWorker(handle.pid());
-                    }
-                } catch (Exception | Error cleanup) {
-                    if (failure != null) {
-                        failure.addSuppressed(cleanup);
-                    } else {
-                        throw cleanup;
-                    }
-                } finally {
-                    try {
-                        releaseProcessingLock(coordinator, runId);
-                    } catch (Exception | Error cleanup) {
-                        if (failure != null) {
-                            failure.addSuppressed(cleanup);
-                        } else {
-                            throw cleanup;
-                        }
-                    }
-                }
+                WorkerHandle cleanupHandle = handle;
+                runCleanups(failure,
+                        () -> {
+                            if (cleanupHandle != null) {
+                                cleanUpWorker(cleanupHandle.pid());
+                            }
+                        },
+                        () -> releaseProcessingLock(coordinator, runId));
             }
         }
     }
