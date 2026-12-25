@@ -40,10 +40,9 @@ class OrderedKeyAttributesForIndexTest extends PartitionTestBase {
         Long expectedOid = dsl.fetchOne("SELECT ?::regtype::oid", kind).get(0, Long.class);
         assertEquals(expectedOid, row.getColumnOid(),
                 "column OID resolves the " + kind + " type");
-        String expectedDisplay = switch (kind) {
-            case "timestamptz" -> "timestamp with time zone";
-            default -> kind;
-        };
+        String expectedDisplay = kind.equals("timestamptz")
+                ? "timestamp with time zone"
+                : kind;
         assertEquals(expectedDisplay, String.valueOf(row.getColumnType()),
                 "column_type resolves the " + kind + " regtype");
     }

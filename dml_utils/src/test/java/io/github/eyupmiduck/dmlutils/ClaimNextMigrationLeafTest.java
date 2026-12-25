@@ -180,9 +180,7 @@ class ClaimNextMigrationLeafTest extends PartitionTestBase {
         executeAsOwner("REVOKE SELECT ON " + PARTITION_SCHEMA
                 + ".test_partitioned_range_low FROM " + TEST_USER + ", dml_utils_caller");
         try {
-            assertSqlState("42501", () -> {
-                claim(runId);
-            });
+            assertSqlState("42501", () -> claim(runId));
         } finally {
             executeAsOwner("GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON "
                     + PARTITION_SCHEMA + ".test_partitioned_range_low TO "

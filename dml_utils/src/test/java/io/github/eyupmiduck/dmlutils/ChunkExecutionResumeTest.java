@@ -136,9 +136,9 @@ class ChunkExecutionResumeTest extends PostgresTestBase {
 
         MigrationRunRecord resumed = migrationRun(runId);
         assertNotNull(resumed.getCompletedAt(), "the second CALL completes the run");
-        assertEquals((long) CHUNKS, resumed.getTotalChunksCompleted(),
+        assertEquals(CHUNKS, resumed.getTotalChunksCompleted(),
                 "every chunk is completed once");
-        assertEquals((long) ROWS, resumed.getTotalRowsAffected(),
+        assertEquals(ROWS, resumed.getTotalRowsAffected(),
                 "rows_affected sums to the source row count");
         assertEquals(ROWS, dsl.fetchCount(TEST_BIGINT_TARGET),
                 "every row was inserted into the unique target exactly once");
@@ -198,9 +198,9 @@ class ChunkExecutionResumeTest extends PostgresTestBase {
         long runId = runId(label);
         MigrationRunRecord completed = migrationRun(runId);
         assertNotNull(completed.getCompletedAt(), "the resumed run completes");
-        assertEquals((long) CHUNKS, completed.getTotalChunksCompleted(),
+        assertEquals(CHUNKS, completed.getTotalChunksCompleted(),
                 "every chunk is completed once");
-        assertEquals((long) ROWS, completed.getTotalRowsAffected(),
+        assertEquals(ROWS, completed.getTotalRowsAffected(),
                 "rows_affected sums to the source row count");
         assertEquals(ROWS, dsl.fetchCount(TEST_BIGINT_TARGET),
                 "every row was inserted exactly once");
@@ -260,9 +260,9 @@ class ChunkExecutionResumeTest extends PostgresTestBase {
 
         long runId = runId(label);
         assertNotNull(migrationRun(runId).getCompletedAt(), "the resumed run completes");
-        assertEquals((long) CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
+        assertEquals(CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
                 "every chunk is completed once");
-        assertEquals((long) ROWS, migrationRun(runId).getTotalRowsAffected(),
+        assertEquals(ROWS, migrationRun(runId).getTotalRowsAffected(),
                 "rows_affected sums to the source row count");
         assertEquals(ROWS, dsl.fetchCount(TEST_BIGINT_TARGET),
                 "every row was inserted exactly once");
@@ -329,9 +329,9 @@ class ChunkExecutionResumeTest extends PostgresTestBase {
 
         long runId = runId(label);
         assertNotNull(migrationRun(runId).getCompletedAt(), "the resumed run completes");
-        assertEquals((long) CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
+        assertEquals(CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
                 "every chunk is completed once");
-        assertEquals((long) ROWS, migrationRun(runId).getTotalRowsAffected(),
+        assertEquals(ROWS, migrationRun(runId).getTotalRowsAffected(),
                 "rows_affected sums to the source row count");
         assertEquals(ROWS, dsl.fetchCount(TEST_BIGINT_TARGET),
                 "every row was inserted exactly once");
@@ -397,9 +397,9 @@ class ChunkExecutionResumeTest extends PostgresTestBase {
 
         long runId = runId(label);
         assertNotNull(migrationRun(runId).getCompletedAt(), "the resumed run completes");
-        assertEquals((long) CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
+        assertEquals(CHUNKS, migrationRun(runId).getTotalChunksCompleted(),
                 "every chunk is completed once");
-        assertEquals((long) ROWS, migrationRun(runId).getTotalRowsAffected(),
+        assertEquals(ROWS, migrationRun(runId).getTotalRowsAffected(),
                 "rows_affected sums to the source row count");
         assertEquals(ROWS, dsl.fetchCount(TEST_BIGINT_TARGET),
                 "every row was inserted exactly once");

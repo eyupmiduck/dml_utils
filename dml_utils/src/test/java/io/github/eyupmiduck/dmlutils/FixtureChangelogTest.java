@@ -88,9 +88,9 @@ class FixtureChangelogTest extends PostgresTestBase {
      */
     @Test
     void replayingTheFixtureSqlIsANoOp() throws Exception {
-        assertTrue(Boolean.TRUE.equals(dsl.fetchOne(
+        assertEquals(Boolean.TRUE, dsl.fetchOne(
                         "SELECT pg_catalog.to_regclass('dml_utils_fixtures.test_bigint')"
-                                + " IS NOT NULL").get(0, Boolean.class)),
+                                + " IS NOT NULL").get(0, Boolean.class),
                 "the representative fixture table exists before replay");
         List<String> before = fixtureCatalogSnapshot();
         assertFalse(before.isEmpty(), "the fixture catalog snapshot is non-empty");

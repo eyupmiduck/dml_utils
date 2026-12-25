@@ -91,15 +91,15 @@ class DefaultPrivilegesTest extends PostgresTestBase {
                     + "() RETURNS void LANGUAGE sql AS 'SELECT NULL::void'");
             executeAsOwner("CREATE TYPE " + type + " AS ENUM ('a')");
 
-            assertFalse(Boolean.TRUE.equals(dsl.fetchOne(
+            assertNotEquals(Boolean.TRUE, dsl.fetchOne(
                             "SELECT pg_catalog.has_function_privilege('public',"
                                     + " ?::pg_catalog.regprocedure, 'EXECUTE')",
-                            function + "()").get(0, Boolean.class)),
+                            function + "()").get(0, Boolean.class),
                     "PUBLIC must not be able to execute a newly created function");
-            assertFalse(Boolean.TRUE.equals(dsl.fetchOne(
+            assertNotEquals(Boolean.TRUE, dsl.fetchOne(
                             "SELECT pg_catalog.has_type_privilege('public',"
                                     + " ?::pg_catalog.regtype, 'USAGE')",
-                            type).get(0, Boolean.class)),
+                            type).get(0, Boolean.class),
                     "PUBLIC must not be able to use a newly created type");
         } finally {
             executeAsOwner("DROP FUNCTION IF EXISTS " + function + "()");

@@ -27,8 +27,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class RunMigrationChunksEdgeCasesTest extends PostgresTestBase {
 
-    private static final String TEMPLATE =
-            "UPDATE <driving_table> SET payload = 'done' WHERE <chunking_clause>";
     private static final String FAILING_TEMPLATE =
             "SELECT 1 / 0 FROM <driving_table> WHERE <chunking_clause>";
     private static final String SLOW_TEMPLATE =
@@ -97,7 +95,7 @@ class RunMigrationChunksEdgeCasesTest extends PostgresTestBase {
      * still running.
      */
     @Test
-    void unexpectedRenderFailureDrainsTheInFlightWorker() throws Exception {
+    void unexpectedRenderFailureDrainsTheInFlightWorker() {
         seedBigint(1, 2, 3, 4);
         String label = uniqueLabel("render-drain");
         long runId = insertReversedRun(label);

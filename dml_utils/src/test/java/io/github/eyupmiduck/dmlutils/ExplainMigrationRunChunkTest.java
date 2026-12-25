@@ -304,10 +304,7 @@ class ExplainMigrationRunChunkTest extends PartitionTestBase {
             executeAsOwner("ALTER TABLE " + SCHEMA + "." + TABLE
                     + " DETACH PARTITION " + SCHEMA + ".test_partitioned_range_mid");
             assertSqlState("55000", () -> explain(runId, 0L));
-        } catch (Error | RuntimeException e) {
-            failure = e;
-            throw e;
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             failure = e;
             throw e;
         } finally {
@@ -316,13 +313,7 @@ class ExplainMigrationRunChunkTest extends PartitionTestBase {
             // assertion (or leaving the leaf detached with no record of why).
             try {
                 restoreMidPartition();
-            } catch (Exception restore) {
-                if (failure != null) {
-                    failure.addSuppressed(restore);
-                } else {
-                    throw restore;
-                }
-            } catch (Error restore) {
+            } catch (Exception | Error restore) {
                 if (failure != null) {
                     failure.addSuppressed(restore);
                 } else {

@@ -33,7 +33,7 @@ class MigrationBoundaryStartedAtGuardTest extends PostgresTestBase {
      */
     private static void assertRejected(String expectedState, String messagePart,
                                        Executable statement) {
-        DataAccessException error = assertThrows(DataAccessException.class, statement::execute);
+        DataAccessException error = assertThrows(DataAccessException.class, statement);
         assertEquals(expectedState, sqlState(error),
                 () -> "unexpected SQLSTATE: " + error.getMessage());
         assertTrue(error.getMessage().contains(messagePart),

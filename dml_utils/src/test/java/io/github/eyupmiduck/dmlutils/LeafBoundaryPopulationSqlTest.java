@@ -105,8 +105,7 @@ class LeafBoundaryPopulationSqlTest extends PartitionTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure,
+            runCleanups(failure,
                     () -> executeAsOwner("DROP INDEX IF EXISTS "
                             + PARTITION_SCHEMA + "." + index),
                     () -> executeAsOwner("ALTER TABLE " + PARTITION_SCHEMA + "." + TABLE
@@ -192,7 +191,7 @@ class LeafBoundaryPopulationSqlTest extends PartitionTestBase {
                 "test_partitioned_range_low", runId, 1));
         assertDomainViolation(() -> Routines.leafBoundaryPopulationSql(dsl.configuration(),
                 ChunkingStrategy.primary_key, 2, PARTITION_SCHEMA,
-                "test_partitioned_range_low", (Long) null, 1));
+                "test_partitioned_range_low", null, 1));
         assertDomainViolation(() -> Routines.leafBoundaryPopulationSql(dsl.configuration(),
                 ChunkingStrategy.primary_key, 2, PARTITION_SCHEMA,
                 "test_partitioned_range_low", runId, null));

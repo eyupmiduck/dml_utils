@@ -214,7 +214,7 @@ class RunResolutionHelpersTest extends PostgresTestBase {
                 throw error;
             } finally {
                 runCleanups(failure,
-                        () -> admin.rollback(),
+                        admin::rollback,
                         () -> awaitCallCompletion(call, callerPid));
             }
             assertEquals(0, dsl.fetchCount(MIGRATION_RUN, MIGRATION_RUN.LABEL.eq(label)),
@@ -242,12 +242,10 @@ class RunResolutionHelpersTest extends PostgresTestBase {
         try {
             call.get(5, TimeUnit.SECONDS);
             return;
-        } catch (TimeoutException timeout) {
+        } catch (TimeoutException | ExecutionException expected) {
             cancelBackend(callerPid);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            cancelBackend(callerPid);
-        } catch (ExecutionException expected) {
             cancelBackend(callerPid);
         }
         try {

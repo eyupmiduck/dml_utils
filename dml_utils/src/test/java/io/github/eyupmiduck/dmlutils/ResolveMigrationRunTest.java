@@ -387,8 +387,7 @@ class ResolveMigrationRunTest extends PostgresTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure, this::recreateOrderedKeyIndex);
+            runCleanups(failure, this::recreateOrderedKeyIndex);
         }
     }
 
@@ -419,8 +418,7 @@ class ResolveMigrationRunTest extends PostgresTestBase {
             failure = error;
             throw error;
         } finally {
-            Throwable primaryFailure = failure;
-            runCleanups(primaryFailure, this::recreateOrderedKeyIndex);
+            runCleanups(failure, this::recreateOrderedKeyIndex);
         }
     }
 

@@ -190,9 +190,9 @@ class ChunkExecutionHorizonTest extends PostgresTestBase {
 
             MigrationRunRecord runRecord = migrationRun(runId);
             assertNotNull(runRecord.getCompletedAt(), "the run completed");
-            assertEquals((long) CHUNKS, runRecord.getTotalChunksCompleted(),
+            assertEquals(CHUNKS, runRecord.getTotalChunksCompleted(),
                     "all ten chunks completed");
-            assertEquals((long) ROWS, runRecord.getTotalRowsAffected(),
+            assertEquals(ROWS, runRecord.getTotalRowsAffected(),
                     "rows_affected equals the source row count");
             assertEquals(0, dsl.fetchCount(TEST_BIGINT),
                     "every row was deleted exactly once");

@@ -313,7 +313,7 @@ class MigrationMaintenanceTest extends PostgresTestBase {
 
         assertEquals(2, summaries.size(), "one row per run for the label");
         assertEquals(List.of(first, second),
-                summaries.stream().map(s -> s.getRunId().longValue()).toList(),
+                summaries.stream().map(MigrationRunSummaryRecord::getRunId).toList(),
                 "the rows are ordered by run id");
     }
 
@@ -361,7 +361,7 @@ class MigrationMaintenanceTest extends PostgresTestBase {
 
         assertEquals(3, boundaries.size(), "two chunk starts plus the terminal boundary");
         assertEquals(List.of(0L, 1L, 2L),
-                boundaries.stream().map(b -> b.getBoundaryNo().longValue()).toList());
+                boundaries.stream().map(MigrationBoundariesRecord::getBoundaryNo).toList());
         assertEquals(1L, boundaries.get(0).getBoundaryId().getBigintValues()[0].longValue(),
                 "the first boundary packs the first id");
         assertNotNull(boundaries.get(0).getStartedAt(), "the completed chunk has a start");
