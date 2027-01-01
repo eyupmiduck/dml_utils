@@ -899,15 +899,18 @@ class RenderChunkSqlTest extends PostgresTestBase {
             for (String b : defaultOrdered) {
                 for (String c : cOrdered) {
                     for (String d : icuOrdered) {
-                        dsl.insertInto(TEST_COMPOSITE_TEXT_FOUR,
-                                        TEST_COMPOSITE_TEXT_FOUR.A, TEST_COMPOSITE_TEXT_FOUR.B,
-                                        TEST_COMPOSITE_TEXT_FOUR.C, TEST_COMPOSITE_TEXT_FOUR.D)
-                                .values(a, b, c, d).execute();
                         keys.add(new String[]{a, b, c, d});
                     }
                 }
             }
         }
+        var insert = dsl.insertInto(TEST_COMPOSITE_TEXT_FOUR,
+                TEST_COMPOSITE_TEXT_FOUR.A, TEST_COMPOSITE_TEXT_FOUR.B,
+                TEST_COMPOSITE_TEXT_FOUR.C, TEST_COMPOSITE_TEXT_FOUR.D);
+        for (String[] key : keys) {
+            insert = insert.values(key[0], key[1], key[2], key[3]);
+        }
+        insert.execute();
 
         assertRandomRangesMatch(TEST_COMPOSITE_TEXT_FOUR.getSchema().getName(),
                 TEST_COMPOSITE_TEXT_FOUR.getName(),

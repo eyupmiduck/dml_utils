@@ -30,7 +30,7 @@ DECLARE
     l_end_timestamptz     timestamptz;
     l_start_bytea         bytea;
     l_end_bytea           bytea;
-    l_text_limit          integer;
+    l_has_text_column     boolean;
 BEGIN
     -- The column names, kinds and both boundary arrays are indexed from 1 below,
     -- so they must be one-dimensional with a lower bound of 1 and the same
@@ -150,9 +150,8 @@ BEGIN
                     END IF;
                 ELSE
                     -- Text comparisons are deferred to one combined statement after
-                    -- every column has been validated and its literal built. The
-                    -- local starts NULL, so a non-text key never touches it.
-                    l_text_limit := coalesce(l_text_limit, 0) + 1;
+                    -- every column has been validated and its literal built.
+                    l_has_text_column := true;
                     NULL;
                 END IF;
             EXCEPTION
@@ -207,8 +206,9 @@ BEGIN
     -- database default collation, and with a nondeterministic column collation
     -- two byte-different values can compare equal, disagreeing with the
     -- predicate's ordering.
-    IF l_text_limit IS NOT NULL THEN
+    IF l_has_text_column THEN
         DECLARE
+            l_text_limit      integer;
             l_collated_index  integer;
             l_expression_list text;
             l_text_results    boolean[];
