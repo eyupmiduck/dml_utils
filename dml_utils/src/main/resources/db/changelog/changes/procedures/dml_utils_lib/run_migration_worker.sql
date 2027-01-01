@@ -174,9 +174,9 @@ BEGIN
                          AND lock_row.pid = i_coordinator_pid::integer
                          AND lock_row.database = l_database_oid
                          AND lock_row.classid = (((l_processing_lock_key >> 32)
-                             & 4294967295::bigint)::oid)
+                           & 4294967295::bigint)::oid)
                          AND lock_row.objid = ((l_processing_lock_key
-                             & 4294967295::bigint)::oid)
+                           & 4294967295::bigint)::oid)
                          AND lock_row.objsubid = 1)
         INTO l_cancelled_at, l_paused_at, l_total_chunks, l_completed_chunks,
             l_attempt_failed, l_coordinator_alive
@@ -267,9 +267,9 @@ BEGIN
                              AND lock_row.pid = i_coordinator_pid::integer
                              AND lock_row.database = l_database_oid
                              AND lock_row.classid = (((l_processing_lock_key >> 32)
-                                 & 4294967295::bigint)::oid)
+                               & 4294967295::bigint)::oid)
                              AND lock_row.objid = ((l_processing_lock_key
-                                 & 4294967295::bigint)::oid)
+                               & 4294967295::bigint)::oid)
                              AND lock_row.objsubid = 1)
             INTO l_cancelled_at, l_paused_at, l_attempt_failed, l_coordinator_alive
             FROM dml_utils_data.migration_run AS run
@@ -464,9 +464,9 @@ BEGIN
                                              AND lock_row.pid = i_coordinator_pid::integer
                                              AND lock_row.database = l_database_oid
                                              AND lock_row.classid = (((l_processing_lock_key >> 32)
-                                                 & 4294967295::bigint)::oid)
+                                               & 4294967295::bigint)::oid)
                                              AND lock_row.objid = ((l_processing_lock_key
-                                                 & 4294967295::bigint)::oid)
+                                               & 4294967295::bigint)::oid)
                                              AND lock_row.objsubid = 1)
                             INTO l_cancelled_at, l_paused_at, l_attempt_failed,
                                 l_coordinator_alive
@@ -532,9 +532,9 @@ BEGIN
                                      AND lock_row.pid = i_coordinator_pid::integer
                                      AND lock_row.database = l_database_oid
                                      AND lock_row.classid = (((l_processing_lock_key >> 32)
-                                         & 4294967295::bigint)::oid)
+                                       & 4294967295::bigint)::oid)
                                      AND lock_row.objid = ((l_processing_lock_key
-                                         & 4294967295::bigint)::oid)
+                                       & 4294967295::bigint)::oid)
                                      AND lock_row.objsubid = 1)
                     INTO l_cancelled_at, l_paused_at, l_attempt_failed,
                         l_coordinator_alive
