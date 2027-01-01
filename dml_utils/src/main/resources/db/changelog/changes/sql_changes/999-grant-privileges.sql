@@ -162,6 +162,7 @@ REVOKE EXECUTE ON FUNCTION dml_utils_data.reject_migration_run_update() FROM pub
 REVOKE EXECUTE ON FUNCTION dml_utils_data.reject_migration_boundary_update() FROM public;
 REVOKE EXECUTE ON FUNCTION dml_utils_data.check_migration_run_leaf() FROM public;
 REVOKE EXECUTE ON FUNCTION dml_utils_data.check_migration_boundary_leaf() FROM public;
+REVOKE EXECUTE ON FUNCTION dml_utils_data.check_migration_boundary_key() FROM public;
 
 -- Functions grant EXECUTE to PUBLIC by default; revoke it and grant only to
 -- the caller role, so execution is explicit.

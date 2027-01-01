@@ -23,19 +23,19 @@ class SchemaLayeringTest extends SchemaLayeringContract {
     }
 
     /**
-     * The canonical-key CHECK constraints in {@code dml_utils_data} call
-     * {@code dml_utils_lib.migration_key_is_canonical}. That helper is loaded
-     * early by the schema changeset because the constraints are created with
-     * their tables; the dependency is deliberate and documented in the
-     * functions README.
+     * The canonical-key validator and trigger function in {@code dml_utils_data}
+     * call {@code dml_utils_lib.migration_key_is_canonical}. That helper is loaded
+     * early by the schema changeset because the canonical-key trigger function
+     * and the leaf terminal check constraint are created with their tables; the
+     * dependency is deliberate and documented in the functions README.
      *
-     * @return the accepted constraint-to-function references
+     * @return the accepted lower-to-upper-layer references
      */
     @Override
     protected Set<SchemaLayeringCheck.Reference> allowedReferences() {
         return Set.of(
                 new SchemaLayeringCheck.Reference("dml_utils_data",
-                        "migration_boundary.migration_boundary_key_check",
+                        "check_migration_boundary_key",
                         "dml_utils_lib", "migration_key_is_canonical"),
                 new SchemaLayeringCheck.Reference("dml_utils_data",
                         "migration_run_leaf.migration_run_leaf_terminal_canonical_check",

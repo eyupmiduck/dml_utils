@@ -588,6 +588,20 @@
         </rollback>
     </changeSet>
 
+    <!-- The migration_boundary_validate_key trigger (installed by triggers.xml
+         above) already enforces the canonical boundary-key rule, so the CHECK
+         constraint is dropped to stop re-evaluating the validator on every
+         boundary completion UPDATE. The drop uses ddl_utils.drop_constraint for
+         the table's lock-aware settings. -->
+    <changeSet id="034-drop-boundary-key-check" author="lee.horner" dbms="postgresql">
+        <sqlFile path="sql_changes/034-drop-boundary-key-check.sql"
+                 relativeToChangelogFile="true"/>
+        <rollback>
+            <sqlFile path="rollback/034-drop-boundary-key-check-rollback.sql"
+                     relativeToChangelogFile="true"/>
+        </rollback>
+    </changeSet>
+
     <!-- Supports the attempt-scoped failure latch lookup and first-error
          ordering. Created concurrently in its own non-transactional changeset
          (the only statement) so it does not block writes to migration_error. -->

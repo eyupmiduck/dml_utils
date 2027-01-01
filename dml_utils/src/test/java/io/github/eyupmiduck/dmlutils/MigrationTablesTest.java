@@ -7,6 +7,7 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.SQLDialect;
+import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
 
@@ -412,6 +413,9 @@ class MigrationTablesTest extends PostgresTestBase {
                 "db/changelog/changes/triggers-rollback/dml_utils_data/migration_run_worker_progress_set_updated_at-rollback.sql",
                 "migration_run_worker_progress",
                 "migration_run_worker_progress_set_updated_at");
+        assertRollbackDropsTrigger(
+                "db/changelog/changes/triggers-rollback/dml_utils_data/migration_boundary_validate_key-rollback.sql",
+                "migration_boundary", "migration_boundary_validate_key");
     }
 
     private void assertRollbackDropsTrigger(String resource, String table, String trigger)
@@ -1495,6 +1499,55 @@ class MigrationTablesTest extends PostgresTestBase {
                         MIGRATION_BOUNDARY.BOUNDARY_ID)
                 .values(runId, 0L, new MigrationKeyRecord(new Long[]{}, null, null, null, null))
                 .execute());
+    }
+
+    /**
+     * The canonical boundary-key rule is enforced by the
+     * migration_boundary_validate_key trigger rather than the retired
+     * migration_boundary_key_check CHECK constraint, and an invalid direct
+     * insert still reports SQLSTATE 23514 naming that constraint.
+     */
+    @Test
+    void boundaryKeyUsesInsertOrBoundaryIdTriggerAndPreservesDiagnostics() {
+        Long runId = insertRun();
+
+        assertEquals(0, dsl.fetchOne(
+                        "SELECT count(*)::int FROM pg_catalog.pg_constraint con"
+                                + " JOIN pg_catalog.pg_class c ON c.oid = con.conrelid"
+                                + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                                + " WHERE n.nspname = 'dml_utils_data'"
+                                + " AND c.relname = 'migration_boundary'"
+                                + " AND con.conname = 'migration_boundary_key_check'")
+                .get(0, Integer.class),
+                "the old migration_boundary_key_check CHECK constraint should be dropped");
+        assertTrue(triggerExists("dml_utils_data", "migration_boundary",
+                        "migration_boundary_validate_key"),
+                "migration_boundary_validate_key should be attached to migration_boundary");
+        String triggerDefinition = dsl.fetchOne(
+                        "SELECT pg_catalog.pg_get_triggerdef(t.oid)"
+                                + " FROM pg_catalog.pg_trigger t"
+                                + " JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid"
+                                + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                                + " WHERE n.nspname = 'dml_utils_data'"
+                                + " AND c.relname = 'migration_boundary'"
+                                + " AND t.tgname = 'migration_boundary_validate_key'")
+                .get(0, String.class);
+        assertTrue(triggerDefinition.contains("UPDATE OF boundary_id"),
+                () -> "the key trigger should only fire on boundary_id updates: "
+                        + triggerDefinition);
+
+        DataAccessException error = assertThrows(DataAccessException.class,
+                () -> dsl.insertInto(MIGRATION_BOUNDARY)
+                        .columns(MIGRATION_BOUNDARY.RUN_ID, MIGRATION_BOUNDARY.BOUNDARY_NO,
+                                MIGRATION_BOUNDARY.BOUNDARY_ID)
+                        .values(runId, 0L,
+                                new MigrationKeyRecord(null, null, null, null, null))
+                        .execute());
+        assertEquals("23514", sqlState(error),
+                () -> "unexpected SQLSTATE for an invalid boundary key: " + error.getMessage());
+        assertTrue(error.getMessage().contains("migration_boundary_key_check"),
+                () -> "the trigger error should name the former constraint: "
+                        + error.getMessage());
     }
 
     /**

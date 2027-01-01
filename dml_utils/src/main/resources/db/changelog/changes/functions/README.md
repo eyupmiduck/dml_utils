@@ -39,9 +39,10 @@ the helpers. Treat raw templates as trusted, or add a parser/template allowlist.
 
 One exception: `dml_utils_lib.migration_key_is_canonical` is loaded earlier, by
 `changes/sql_changes/006-create-migration-key-check.sql`, because the
-`migration_boundary_key_check` and
-`migration_run_leaf_terminal_canonical_check` constraints are created with their
-tables and call it. Its drop lives in `changes/rollback/`.
+`migration_run_leaf_terminal_canonical_check` constraint and the
+`migration_boundary_validate_key` trigger
+(`dml_utils_data.check_migration_boundary_key`) call it. Its drop lives in
+`changes/rollback/`.
 
 Each routine file ends with a `COMMENT ON FUNCTION` (or `COMMENT ON PROCEDURE`)
 for the routine it creates, using the short form (`schema.name`, no argument
@@ -1252,7 +1253,8 @@ RETURNS boolean
 `IMMUTABLE`, `SECURITY INVOKER`. True when the key is a canonical boundary key:
 its arity is one to four, every present array shares that arity, exactly one
 array holds a non-NULL element at each index, and no present array is empty or
-all-NULL. The `migration_boundary_key_check` constraint calls it.
+all-NULL. The `migration_run_leaf_terminal_canonical_check` constraint and the
+`migration_boundary_validate_key` trigger call it.
 
 ### `dml_utils_lib.migration_key_values(i_key, i_key_kinds)`
 
@@ -1793,11 +1795,12 @@ default opclass and the column's collation; `i_boundary_key_index` is required f
 table must be a plain heap. Each boundary is stored as
 `dml_utils_data.migration_key`, which holds position-aligned arrays — index i is
 the value of key column i in the array matching that column's kind, and
-exactly one array element is non-NULL per index. The `migration_boundary_key_check`
-constraint enforces that: each present array must have a non-NULL element (so an
-all-NULL or empty array is rejected), present arrays must share one length of one
-to four, and exactly one of the five arrays holds a non-NULL value at each
-index. Raises `23505` when
+exactly one array element is non-NULL per index. The
+`migration_boundary_validate_key` trigger
+(`dml_utils_data.check_migration_boundary_key`) enforces that: each present array
+must have a non-NULL element (so an all-NULL or empty array is rejected), present
+arrays must share one length of one to four, and exactly one of the five arrays
+holds a non-NULL value at each index. Raises `23505` when
 an active (not archived) run already exists for the label. The
 `migration_boundary` rows are inserted with their own `started_at` and
 `completed_at` null. An empty source produces a run with no boundaries. Later
@@ -3164,3 +3167,19 @@ rejects it for a single-relation run; the composite foreign key resolves the
 ordinal to the run's leaf manifest. On update it returns early when the run and
 leaf are unchanged, so the claim/complete path does not repeat the catalog
 lookup.
+
+### `dml_utils_data.check_migration_boundary_key()`
+
+```sql
+RETURNS trigger
+```
+
+`SECURITY INVOKER`, not callable by users (PUBLIC `EXECUTE` is revoked and it is
+granted to no one). The `BEFORE INSERT OR UPDATE OF boundary_id ... FOR EACH
+ROW` trigger function behind `migration_boundary_validate_key` on
+`migration_boundary`. It calls `dml_utils_lib.migration_key_is_canonical` for the
+new `boundary_id` and raises `23514` with the former
+`migration_boundary_key_check` constraint name and message when the value is not
+canonical. It replaces that CHECK constraint on insert and `boundary_id`
+updates, so canonical validation is no longer re-evaluated on every boundary
+completion update (which leaves `boundary_id` unchanged).
