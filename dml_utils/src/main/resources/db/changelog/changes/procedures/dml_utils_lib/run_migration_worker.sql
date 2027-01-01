@@ -56,8 +56,22 @@ DECLARE
     l_sleep_remaining_ms    integer;
     l_slice_ms              integer;
     l_stop_wait             boolean;
+    l_processing_lock_key   bigint;
+    l_database_oid          oid;
 BEGIN
     PERFORM dml_utils_lib.assert_read_committed();
+
+    -- Cache the run's processing-lock key and this database's OID once. The stop
+    -- checks below inline migration_run_attempt_failed and
+    -- migration_run_coordinator_alive so a long-lived worker does not re-plan the
+    -- pg_locks liveness query through a SQL function on every chunk. The key and
+    -- database OID are invariant for the lifetime of the worker session.
+    l_processing_lock_key := dml_utils_lib.migration_run_processing_lock_key(
+            i_run_id => i_run_id);
+    SELECT db.oid
+    INTO l_database_oid
+    FROM pg_catalog.pg_database AS db
+    WHERE db.datname = pg_catalog.current_database();
 
     -- Execute the validated chunk SQL with the same string literal semantics
     -- the validators used. The worker's own session is fresh, so a session-level
@@ -149,12 +163,21 @@ BEGIN
                                pg_catalog.sum(progress.completed_chunks), 0)::bigint
                 FROM dml_utils_data.migration_run_worker_progress AS progress
                 WHERE progress.run_id = run.run_id),
-               dml_utils_lib.migration_run_attempt_failed(
-                       i_run_id => i_run_id,
-                       i_attempt_started_at => i_attempt_started_at),
-               dml_utils_lib.migration_run_coordinator_alive(
-                       i_run_id => i_run_id,
-                       i_coordinator_pid => i_coordinator_pid)
+               EXISTS (SELECT 1
+                       FROM dml_utils_data.migration_error AS error_row
+                       WHERE error_row.run_id = i_run_id
+                         AND error_row.created_at >= i_attempt_started_at),
+               EXISTS (SELECT 1
+                       FROM pg_catalog.pg_locks AS lock_row
+                       WHERE lock_row.locktype = 'advisory'
+                         AND lock_row.granted
+                         AND lock_row.pid = i_coordinator_pid::integer
+                         AND lock_row.database = l_database_oid
+                         AND lock_row.classid = (((l_processing_lock_key >> 32)
+                             & 4294967295::bigint)::oid)
+                         AND lock_row.objid = ((l_processing_lock_key
+                             & 4294967295::bigint)::oid)
+                         AND lock_row.objsubid = 1)
         INTO l_cancelled_at, l_paused_at, l_total_chunks, l_completed_chunks,
             l_attempt_failed, l_coordinator_alive
         FROM dml_utils_data.migration_run AS run
@@ -233,12 +256,21 @@ BEGIN
             -- check-then-claim gap for pause, cancel and coordinator loss.
             SELECT run.cancelled_at,
                    run.paused_at,
-                   dml_utils_lib.migration_run_attempt_failed(
-                           i_run_id => i_run_id,
-                           i_attempt_started_at => i_attempt_started_at),
-                   dml_utils_lib.migration_run_coordinator_alive(
-                           i_run_id => i_run_id,
-                           i_coordinator_pid => i_coordinator_pid)
+                   EXISTS (SELECT 1
+                           FROM dml_utils_data.migration_error AS error_row
+                           WHERE error_row.run_id = i_run_id
+                             AND error_row.created_at >= i_attempt_started_at),
+                   EXISTS (SELECT 1
+                           FROM pg_catalog.pg_locks AS lock_row
+                           WHERE lock_row.locktype = 'advisory'
+                             AND lock_row.granted
+                             AND lock_row.pid = i_coordinator_pid::integer
+                             AND lock_row.database = l_database_oid
+                             AND lock_row.classid = (((l_processing_lock_key >> 32)
+                                 & 4294967295::bigint)::oid)
+                             AND lock_row.objid = ((l_processing_lock_key
+                                 & 4294967295::bigint)::oid)
+                             AND lock_row.objsubid = 1)
             INTO l_cancelled_at, l_paused_at, l_attempt_failed, l_coordinator_alive
             FROM dml_utils_data.migration_run AS run
             WHERE run.run_id = i_run_id;
@@ -421,12 +453,21 @@ BEGIN
                                     l_slice_ms::double precision / 1000.0);
                             SELECT run.cancelled_at,
                                    run.paused_at,
-                                   dml_utils_lib.migration_run_attempt_failed(
-                                           i_run_id => i_run_id,
-                                           i_attempt_started_at => i_attempt_started_at),
-                                   dml_utils_lib.migration_run_coordinator_alive(
-                                           i_run_id => i_run_id,
-                                           i_coordinator_pid => i_coordinator_pid)
+                                   EXISTS (SELECT 1
+                                           FROM dml_utils_data.migration_error AS error_row
+                                           WHERE error_row.run_id = i_run_id
+                                             AND error_row.created_at >= i_attempt_started_at),
+                                   EXISTS (SELECT 1
+                                           FROM pg_catalog.pg_locks AS lock_row
+                                           WHERE lock_row.locktype = 'advisory'
+                                             AND lock_row.granted
+                                             AND lock_row.pid = i_coordinator_pid::integer
+                                             AND lock_row.database = l_database_oid
+                                             AND lock_row.classid = (((l_processing_lock_key >> 32)
+                                                 & 4294967295::bigint)::oid)
+                                             AND lock_row.objid = ((l_processing_lock_key
+                                                 & 4294967295::bigint)::oid)
+                                             AND lock_row.objsubid = 1)
                             INTO l_cancelled_at, l_paused_at, l_attempt_failed,
                                 l_coordinator_alive
                             FROM dml_utils_data.migration_run AS run
@@ -480,12 +521,21 @@ BEGIN
                     PERFORM pg_catalog.pg_sleep(l_slice_ms::double precision / 1000.0);
                     SELECT run.cancelled_at,
                            run.paused_at,
-                           dml_utils_lib.migration_run_attempt_failed(
-                                   i_run_id => i_run_id,
-                                   i_attempt_started_at => i_attempt_started_at),
-                           dml_utils_lib.migration_run_coordinator_alive(
-                                   i_run_id => i_run_id,
-                                   i_coordinator_pid => i_coordinator_pid)
+                           EXISTS (SELECT 1
+                                   FROM dml_utils_data.migration_error AS error_row
+                                   WHERE error_row.run_id = i_run_id
+                                     AND error_row.created_at >= i_attempt_started_at),
+                           EXISTS (SELECT 1
+                                   FROM pg_catalog.pg_locks AS lock_row
+                                   WHERE lock_row.locktype = 'advisory'
+                                     AND lock_row.granted
+                                     AND lock_row.pid = i_coordinator_pid::integer
+                                     AND lock_row.database = l_database_oid
+                                     AND lock_row.classid = (((l_processing_lock_key >> 32)
+                                         & 4294967295::bigint)::oid)
+                                     AND lock_row.objid = ((l_processing_lock_key
+                                         & 4294967295::bigint)::oid)
+                                     AND lock_row.objsubid = 1)
                     INTO l_cancelled_at, l_paused_at, l_attempt_failed,
                         l_coordinator_alive
                     FROM dml_utils_data.migration_run AS run
@@ -516,9 +566,14 @@ COMMENT ON PROCEDURE dml_utils_lib.run_migration_worker IS
         'from the run''s stored synchronous_commit (on for true, off for false). '
         'Exits normally when the run is '
         'cancelled, paused, latched by an attempt error, the coordinator '
-        'processing lock is gone, or no eligible boundary remains. Requires READ '
-        'COMMITTED; relies on the launching session setting statement_timeout=0 '
-        '(ADR 0007); lock_timeout remains inherited. A partition-wise worker '
-        're-verifies the live leaf when it moves to a new leaf and on every '
-        'partition-wise blocks chunk. SECURITY INVOKER so the chunk SQL runs with '
-        'the caller''s privileges.';
+        'processing lock is gone, or no eligible boundary remains. Caches the '
+        'run''s processing-lock key and database OID once and inlines the '
+        'attempt-failed and coordinator-alive predicates in its stop checks (with '
+        'the same semantics as migration_run_attempt_failed and '
+        'migration_run_coordinator_alive) so the worker does not re-plan those '
+        'SQL-function bodies on every chunk. Requires READ COMMITTED; relies on '
+        'the launching session setting statement_timeout=0 (ADR 0007); '
+        'lock_timeout remains inherited. A partition-wise worker re-verifies the '
+        'live leaf when it moves to a new leaf and on every partition-wise blocks '
+        'chunk. SECURITY INVOKER so the chunk SQL runs with the caller''s '
+        'privileges.';
