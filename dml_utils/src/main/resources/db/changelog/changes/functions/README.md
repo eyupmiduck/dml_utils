@@ -40,8 +40,7 @@ the helpers. Treat raw templates as trusted, or add a parser/template allowlist.
 One exception: `dml_utils_lib.migration_key_is_canonical` is loaded earlier, by
 `changes/sql_changes/006-create-migration-key-check.sql`, because the
 `migration_run_leaf_terminal_canonical_check` constraint and the
-`migration_boundary_validate_key` trigger
-(`dml_utils_data.check_migration_boundary_key`) call it. Its drop lives in
+`migration_boundary_validate_key` trigger (`dml_utils_data.check_migration_boundary_key`) call it. Its drop lives in
 `changes/rollback/`.
 
 Each routine file ends with a `COMMENT ON FUNCTION` (or `COMMENT ON PROCEDURE`)
@@ -1796,8 +1795,8 @@ table must be a plain heap. Each boundary is stored as
 `dml_utils_data.migration_key`, which holds position-aligned arrays — index i is
 the value of key column i in the array matching that column's kind, and
 exactly one array element is non-NULL per index. The
-`migration_boundary_validate_key` trigger
-(`dml_utils_data.check_migration_boundary_key`) enforces that: each present array
+`migration_boundary_validate_key` trigger (`dml_utils_data.check_migration_boundary_key`) enforces that: each present
+array
 must have a non-NULL element (so an all-NULL or empty array is rejected), present
 arrays must share one length of one to four, and exactly one of the five arrays
 holds a non-NULL value at each index. Raises `23505` when
