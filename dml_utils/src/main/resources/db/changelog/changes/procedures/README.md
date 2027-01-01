@@ -305,7 +305,11 @@ with `prepare_block_chunk_sql_render` once, so literal-bearing blocks templates
 are not re-masked per chunk), and sets
 `application_name = 'dml_utils run <id> worker <n>'`.
 Each loop iteration checks cancel/pause/attempt-failed/coordinator-alive in one
-query, claims one boundary with `claim_next_migration_boundary`, re-verifies a
+query (the worker caches the run's processing-lock key and database OID once and
+inlines the attempt-failure and coordinator-liveness predicates with the same
+semantics as `migration_run_attempt_failed` and
+`migration_run_coordinator_alive`, avoiding per-chunk SQL-function planning),
+claims one boundary with `claim_next_migration_boundary`, re-verifies a
 partition-wise leaf through `assert_live_leaf_matches_manifest` and
 `assert_migration_leaf_key_collations` when moving to a new leaf and on every
 partition-wise blocks chunk (a heap rewrite invalidates ctid boundaries), renders
