@@ -2,10 +2,16 @@ package io.github.eyupmiduck.dmlutils;
 
 import io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.Routines;
 import io.github.eyupmiduck.dmlutils.jooq.dml_utils_lib.routines.PrepareChunkSqlRender;
+import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
+import java.sql.Connection;
+
+import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestCompositeTextFour.TEST_COMPOSITE_TEXT_FOUR;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -97,6 +103,91 @@ class RenderPreparedChunkSqlTest extends PostgresTestBase {
                         + " OR t.created_at = '2026-01-02 00:00:00+00'::timestamptz"
                         + " AND t.id < '5'::bigint)",
                 rendered);
+    }
+
+    /**
+     * A four-column all-text key resolves each column's collation and renders
+     * the range through the combined text comparison, accepting the ICU order
+     * ('a' before 'B') instead of treating the byte order as authoritative.
+     */
+    @Test
+    void rendersAFourColumnTextKeyWithEachColumnsCollation() {
+        String schema = TEST_COMPOSITE_TEXT_FOUR.getSchema().getName();
+        String table = TEST_COMPOSITE_TEXT_FOUR.getName();
+        PrepareChunkSqlRender prepared = Routines.prepareChunkSqlRender(
+                dsl.configuration(), TEMPLATE, schema, table, "t",
+                new String[]{"a", "b", "c", "d"},
+                new String[]{"text", "text", "text", "text"});
+
+        assertArrayEquals(new String[]{
+                        "pg_catalog.\"en-x-icu\"", "pg_catalog.\"default\"",
+                        "pg_catalog.\"C\"", "pg_catalog.\"en-x-icu\""},
+                prepared.getOKeyCollations());
+
+        String rendered = Routines.renderPreparedChunkSql(
+                dsl.configuration(), prepared.getOTemplate(), schema, table, "t",
+                prepared.getOColumnNames(),
+                new String[]{"text", "text", "text", "text"},
+                prepared.getOKeyCollations(),
+                new String[]{"a", "b", "c", "a"},
+                new String[]{"a", "b", "c", "B"}, false);
+
+        assertEquals(
+                "UPDATE dml_utils_fixtures.test_composite_text_four t SET processed = true"
+                        + " WHERE (t.a = 'a'::text AND t.b = 'b'::text"
+                        + " AND t.c = 'c'::text AND t.d >= 'a'::text AND t.d < 'B'::text)",
+                rendered);
+    }
+
+    /**
+     * A multi-text key under a nondeterministic collation treats byte-different
+     * values as equal when the column collation says so, falling through to the
+     * next column rather than reporting a reversed range.
+     */
+    @Test
+    void rendersAMultiColumnTextKeyUnderANondeterministicCollation() throws Exception {
+        try (Connection owner = openOwnerConnection()) {
+            DSLContext ownerDsl = DSL.using(owner, SQLDialect.POSTGRES);
+            ownerDsl.execute(
+                    "DROP COLLATION IF EXISTS dml_utils_fixtures.case_insensitive");
+            Throwable failure = null;
+            try {
+                ownerDsl.execute("CREATE COLLATION dml_utils_fixtures.case_insensitive"
+                        + " (provider = icu, locale = 'und-u-ks-level1', deterministic = false)");
+                String template = "UPDATE " + DRIVING_TABLE_SENTINEL
+                        + " SET processed = true WHERE " + CLAUSE_SENTINEL;
+                String rendered = Routines.renderPreparedChunkSql(dsl.configuration(),
+                        template, "dml_utils_fixtures", "test_composite_text_four", "t",
+                        new String[]{"t.a", "t.b", "t.c", "t.d"},
+                        new String[]{"text", "text", "text", "text"},
+                        new String[]{"dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive"},
+                        new String[]{"A", "B", "C", "x"},
+                        new String[]{"a", "b", "c", "y"}, false);
+
+                assertEquals(
+                        "UPDATE dml_utils_fixtures.test_composite_text_four t SET processed = true"
+                                + " WHERE (t.a = 'A'::text AND t.b = 'B'::text"
+                                + " AND t.c = 'C'::text AND t.d >= 'x'::text AND t.d < 'y'::text)",
+                        rendered);
+            } catch (Exception | Error error) {
+                failure = error;
+                throw error;
+            } finally {
+                try {
+                    ownerDsl.execute(
+                            "DROP COLLATION IF EXISTS dml_utils_fixtures.case_insensitive");
+                } catch (Exception | Error cleanup) {
+                    if (failure != null) {
+                        failure.addSuppressed(cleanup);
+                    } else {
+                        throw cleanup;
+                    }
+                }
+            }
+        }
     }
 
     /**

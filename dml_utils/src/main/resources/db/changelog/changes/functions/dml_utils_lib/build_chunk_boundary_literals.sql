@@ -30,6 +30,7 @@ DECLARE
     l_end_timestamptz     timestamptz;
     l_start_bytea         bytea;
     l_end_bytea           bytea;
+    l_text_limit          integer;
 BEGIN
     -- The column names, kinds and both boundary arrays are indexed from 1 below,
     -- so they must be one-dimensional with a lower bound of 1 and the same
@@ -148,40 +149,11 @@ BEGIN
                         o_first_difference_position := l_position;
                     END IF;
                 ELSE
-                    -- text must be ordered under the column's own collation, which
-                    -- is what the predicate uses. The collation was resolved once by
-                    -- prepare_chunk_sql_render: NULL means the column is not in the
-                    -- catalog (compare under the default collation), otherwise it is
-                    -- applied with an explicit COLLATE.
-                    --
-                    -- Equality and direction are computed in the same expression.
-                    -- Testing IS DISTINCT FROM first would compare under the
-                    -- database default collation: with a nondeterministic column
-                    -- collation two byte-different values can be equal (or the
-                    -- reverse), so the reported difference would disagree with the
-                    -- ordering the chunk predicate actually uses.
-                    IF o_first_difference = 0 THEN
-                        IF i_key_collations[l_position] IS NULL THEN
-                            l_values_equal :=
-                                    i_start_values[l_position] = i_end_values[l_position];
-                            l_start_less_than_end :=
-                                    i_start_values[l_position] < i_end_values[l_position];
-                        ELSE
-                            EXECUTE pg_catalog.format(
-                                    'SELECT (%L::text COLLATE %s = %L::text COLLATE %s), '
-                                        '(%L::text COLLATE %s < %L::text COLLATE %s)',
-                                    i_start_values[l_position], i_key_collations[l_position],
-                                    i_end_values[l_position], i_key_collations[l_position],
-                                    i_start_values[l_position], i_key_collations[l_position],
-                                    i_end_values[l_position], i_key_collations[l_position])
-                                INTO l_values_equal, l_start_less_than_end;
-                        END IF;
-
-                        IF NOT l_values_equal THEN
-                            o_first_difference := CASE WHEN l_start_less_than_end THEN -1 ELSE 1 END;
-                            o_first_difference_position := l_position;
-                        END IF;
-                    END IF;
+                    -- Text comparisons are deferred to one combined statement after
+                    -- every column has been validated and its literal built. The
+                    -- local starts NULL, so a non-text key never touches it.
+                    l_text_limit := coalesce(l_text_limit, 0) + 1;
+                    NULL;
                 END IF;
             EXCEPTION
                 WHEN invalid_parameter_value
@@ -224,6 +196,87 @@ BEGIN
                                                                       l_kind);
             END IF;
         END LOOP;
+
+    -- Text columns need their column's own collation, which is an identifier and
+    -- therefore requires dynamic SQL. Compare every text column that can still
+    -- decide the first difference (those before the first non-text difference)
+    -- in one statement, rather than executing one dynamic statement per text
+    -- column. Each comparison contributes an equality and a direction boolean to
+    -- the result array; equality and direction are computed in the same
+    -- expressions because testing IS DISTINCT FROM first would compare under the
+    -- database default collation, and with a nondeterministic column collation
+    -- two byte-different values can compare equal, disagreeing with the
+    -- predicate's ordering.
+    IF l_text_limit IS NOT NULL THEN
+        DECLARE
+            l_collated_index  integer;
+            l_expression_list text;
+            l_text_results    boolean[];
+        BEGIN
+            IF o_first_difference = 0 THEN
+                l_text_limit := l_column_count;
+            ELSE
+                l_text_limit := o_first_difference_position - 1;
+            END IF;
+
+            l_collated_index := 0;
+            l_expression_list := '';
+            FOR l_position IN 1..l_text_limit
+                LOOP
+                    IF i_key_kinds[l_position] = 'text'
+                        AND i_key_collations[l_position] IS NOT NULL
+                    THEN
+                        IF l_collated_index > 0 THEN
+                            l_expression_list := l_expression_list || ', ';
+                        END IF;
+                        l_collated_index := l_collated_index + 1;
+                        l_expression_list := l_expression_list || pg_catalog.format(
+                                '(%L::text COLLATE %s = %L::text COLLATE %s), '
+                                    '(%L::text COLLATE %s < %L::text COLLATE %s)',
+                                i_start_values[l_position], i_key_collations[l_position],
+                                i_end_values[l_position], i_key_collations[l_position],
+                                i_start_values[l_position], i_key_collations[l_position],
+                                i_end_values[l_position], i_key_collations[l_position]);
+                    END IF;
+                END LOOP;
+
+            IF l_collated_index > 0 THEN
+                EXECUTE 'SELECT ARRAY[' || l_expression_list || ']' INTO l_text_results;
+            END IF;
+
+            l_collated_index := 0;
+            FOR l_position IN 1..l_text_limit
+                LOOP
+                    CONTINUE WHEN i_key_kinds[l_position] <> 'text';
+
+                    IF i_key_collations[l_position] IS NULL THEN
+                        l_values_equal :=
+                                i_start_values[l_position] = i_end_values[l_position];
+                        l_start_less_than_end :=
+                                i_start_values[l_position] < i_end_values[l_position];
+                    ELSE
+                        l_values_equal := l_text_results[l_collated_index + 1];
+                        l_start_less_than_end := l_text_results[l_collated_index + 2];
+                        l_collated_index := l_collated_index + 2;
+                    END IF;
+
+                    IF NOT l_values_equal THEN
+                        -- A non-text difference recorded during validation is
+                        -- provisional: a text column before it can still win.
+                        IF o_first_difference = 0
+                            OR l_position < o_first_difference_position
+                        THEN
+                            o_first_difference := CASE
+                                                      WHEN l_start_less_than_end THEN -1
+                                                      ELSE 1
+                                END;
+                            o_first_difference_position := l_position;
+                        END IF;
+                        EXIT;
+                    END IF;
+                END LOOP;
+        END;
+    END IF;
 END;
 $$;
 
@@ -232,4 +285,5 @@ COMMENT ON FUNCTION dml_utils_lib.build_chunk_boundary_literals IS
         'literals and returns the first differing column with its direction. A '
         'NULL value, an invalid literal for its kind or a malformed array is '
         'rejected with 22023, and the first differing column is compared under the '
-        'column''s own collation. Shared by render_prepared_chunk_sql.';
+        'column''s own collation; the needed text comparisons run in one combined '
+        'dynamic statement. Shared by render_prepared_chunk_sql.';

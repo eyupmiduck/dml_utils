@@ -34,6 +34,7 @@ DROP TABLE IF EXISTS
     dml_utils_fixtures.test_composite_pk,
     dml_utils_fixtures.test_composite_mixed,
     dml_utils_fixtures.test_composite_collated,
+    dml_utils_fixtures.test_composite_text_four,
     dml_utils_fixtures.test_numeric,
     dml_utils_fixtures.test_composite_three,
     dml_utils_fixtures.test_composite_id1,

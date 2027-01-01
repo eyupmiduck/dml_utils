@@ -2441,9 +2441,13 @@ RETURNS record
 `STABLE`, `SECURITY INVOKER`. Validates the start/end boundary values, renders
 their typed SQL literals and reports the first differing column with its
 direction (zero when all values are equal), comparing text under the column's own
-collation. A NULL value, an invalid literal for its kind, a malformed or
-misaligned array, or a collation that is not a plain/quoted identifier raises
-`22023`. Shared by `render_prepared_chunk_sql`.
+collation. The text columns that can still decide the first difference are
+compared together in one dynamic statement (each under its own collation) rather
+than executing one dynamic statement per text column; equality and direction are
+evaluated under the same collation, including nondeterministic collations. A NULL
+value, an invalid literal for its kind, a malformed or misaligned array, or a
+collation that is not a plain/quoted identifier raises `22023`. Shared by
+`render_prepared_chunk_sql`.
 
 ###
 
