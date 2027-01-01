@@ -163,6 +163,32 @@ COMMENT ON COLUMN dml_utils_fixtures.test_composite_collated.b IS
 COMMENT ON COLUMN dml_utils_fixtures.test_composite_collated.payload IS
     'Fixture payload column.';
 
+-- A four-column all-text primary key whose columns use different collations
+-- (ICU, database default, C, ICU). It exercises the renderer's combined
+-- text-collation comparison and the box predicate across every text column.
+CREATE TABLE IF NOT EXISTS dml_utils_fixtures.test_composite_text_four
+(
+    a       text COLLATE "en-x-icu" NOT NULL,
+    b       text NOT NULL,
+    c       text COLLATE "C" NOT NULL,
+    d       text COLLATE "en-x-icu" NOT NULL,
+    payload text,
+    PRIMARY KEY (a, b, c, d)
+);
+
+COMMENT ON TABLE dml_utils_fixtures.test_composite_text_four IS
+    'Fixture: a four-column all-text primary key with per-column collations.';
+COMMENT ON COLUMN dml_utils_fixtures.test_composite_text_four.a IS
+    'Fixture first primary-key column (text, ICU-collated).';
+COMMENT ON COLUMN dml_utils_fixtures.test_composite_text_four.b IS
+    'Fixture second primary-key column (text, database default collation).';
+COMMENT ON COLUMN dml_utils_fixtures.test_composite_text_four.c IS
+    'Fixture third primary-key column (text, C-collated).';
+COMMENT ON COLUMN dml_utils_fixtures.test_composite_text_four.d IS
+    'Fixture fourth primary-key column (text, ICU-collated).';
+COMMENT ON COLUMN dml_utils_fixtures.test_composite_text_four.payload IS
+    'Fixture payload column.';
+
 CREATE TABLE IF NOT EXISTS dml_utils_fixtures.test_numeric
 (
     id      numeric PRIMARY KEY,

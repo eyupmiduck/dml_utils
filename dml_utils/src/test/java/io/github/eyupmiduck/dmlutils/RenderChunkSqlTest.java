@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestBigint.TEST_BIGINT;
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestCompositeCollated.TEST_COMPOSITE_COLLATED;
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestCompositePk.TEST_COMPOSITE_PK;
+import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestCompositeTextFour.TEST_COMPOSITE_TEXT_FOUR;
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestCompositeThree.TEST_COMPOSITE_THREE;
 import static io.github.eyupmiduck.dmlutils.jooqfixtures.tables.TestOrderedKey.TEST_ORDERED_KEY;
 import static org.junit.jupiter.api.Assertions.*;
@@ -872,6 +873,50 @@ class RenderChunkSqlTest extends PostgresTestBase {
 
         assertRandomRangesMatch(TEST_COMPOSITE_COLLATED.getSchema().getName(), TEST_COMPOSITE_COLLATED.getName(),
                 new String[]{"a", "b"}, new String[]{"bigint", "text"}, keys, 150, 20261011L);
+    }
+
+    /**
+     * The box disjunction matches the tuple range for a four-column all-text key
+     * whose columns use different collations (ICU, default and C), so the
+     * combined collation comparison and the emitted predicate agree on order.
+     */
+    @Test
+    void boxDisjunctionMatchesTheTupleRangeForAFourColumnTextKey() {
+        List<String> icuOrdered = dsl.fetch(
+                        "SELECT v FROM (VALUES ('0'), ('_'), ('a'), ('B'), ('Z')) AS t(v)"
+                                + " ORDER BY v COLLATE \"en-x-icu\"")
+                .getValues(0, String.class);
+        List<String> defaultOrdered = dsl.fetch(
+                        "SELECT v FROM (VALUES ('a'), ('b')) AS t(v) ORDER BY v")
+                .getValues(0, String.class);
+        List<String> cOrdered = dsl.fetch(
+                        "SELECT v FROM (VALUES ('a'), ('b')) AS t(v) ORDER BY v COLLATE \"C\"")
+                .getValues(0, String.class);
+
+        dsl.truncate(TEST_COMPOSITE_TEXT_FOUR).execute();
+        List<String[]> keys = new ArrayList<>();
+        for (String a : icuOrdered) {
+            for (String b : defaultOrdered) {
+                for (String c : cOrdered) {
+                    for (String d : icuOrdered) {
+                        keys.add(new String[]{a, b, c, d});
+                    }
+                }
+            }
+        }
+        var insert = dsl.insertInto(TEST_COMPOSITE_TEXT_FOUR,
+                TEST_COMPOSITE_TEXT_FOUR.A, TEST_COMPOSITE_TEXT_FOUR.B,
+                TEST_COMPOSITE_TEXT_FOUR.C, TEST_COMPOSITE_TEXT_FOUR.D);
+        for (String[] key : keys) {
+            insert = insert.values(key[0], key[1], key[2], key[3]);
+        }
+        insert.execute();
+
+        assertRandomRangesMatch(TEST_COMPOSITE_TEXT_FOUR.getSchema().getName(),
+                TEST_COMPOSITE_TEXT_FOUR.getName(),
+                new String[]{"a", "b", "c", "d"},
+                new String[]{"text", "text", "text", "text"},
+                keys, 80, 20261013L);
     }
 
     /**

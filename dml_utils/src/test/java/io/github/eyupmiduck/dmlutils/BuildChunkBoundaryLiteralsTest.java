@@ -112,6 +112,45 @@ class BuildChunkBoundaryLiteralsTest extends PostgresTestBase {
     }
 
     /**
+     * A four-column all-text key compares all columns and reports the first
+     * difference at the last column, while building every literal.
+     */
+    @Test
+    void comparesAllTextColumnsAndReportsTheLastDifference() {
+        BuildChunkBoundaryLiterals result = literals(
+                new String[]{"t.a", "t.b", "t.c", "t.d"},
+                new String[]{"text", "text", "text", "text"},
+                new String[]{"\"en-x-icu\"", "\"pg_catalog\".\"default\"",
+                        "\"C\"", "\"en-x-icu\""},
+                new String[]{"a", "b", "c", "x"},
+                new String[]{"a", "b", "c", "y"});
+
+        assertEquals(-1, result.getOFirstDifference());
+        assertEquals(4, result.getOFirstDifferencePosition());
+        assertArrayEquals(new String[]{"'a'::text", "'b'::text", "'c'::text", "'x'::text"},
+                result.getOStartLiterals());
+        assertArrayEquals(new String[]{"'a'::text", "'b'::text", "'c'::text", "'y'::text"},
+                result.getOEndLiterals());
+    }
+
+    /**
+     * An earlier non-text difference wins over later text differences; the
+     * consolidated text comparison must not affect the column order.
+     */
+    @Test
+    void keepsAnEarlierNonTextDifferenceAheadOfLaterTextColumns() {
+        BuildChunkBoundaryLiterals result = literals(
+                new String[]{"t.a", "t.b", "t.c"},
+                new String[]{"bigint", "text", "text"},
+                new String[]{null, "\"C\"", "\"C\""},
+                new String[]{"1", "a", "a"},
+                new String[]{"2", "b", "b"});
+
+        assertEquals(-1, result.getOFirstDifference());
+        assertEquals(1, result.getOFirstDifferencePosition());
+    }
+
+    /**
      * uuid and timestamptz values are validated and rendered with their casts.
      */
     @Test
@@ -263,6 +302,10 @@ class BuildChunkBoundaryLiteralsTest extends PostgresTestBase {
                 new String[]{"text"},
                 new String[]{"x\" < '' OR pg_sleep(10)::text < '' OR ''1"},
                 new String[]{"a"}, new String[]{"b"}));
+        assertSqlState("22023", () -> literals(new String[]{"t.a", "t.b"},
+                new String[]{"text", "text"},
+                new String[]{"\"C\"", "x\" < '' OR pg_sleep(10)::text < '' OR ''1"},
+                new String[]{"a", "a"}, new String[]{"a", "b"}));
     }
 
     /**
@@ -312,6 +355,19 @@ class BuildChunkBoundaryLiteralsTest extends PostgresTestBase {
                 assertEquals(-1, composite.getOFirstDifference(),
                         "the equal text column is skipped, leaving the bigint");
                 assertEquals(2, composite.getOFirstDifferencePosition());
+
+                BuildChunkBoundaryLiterals multiText = literals(
+                        new String[]{"t.a", "t.b", "t.c", "t.d"},
+                        new String[]{"text", "text", "text", "text"},
+                        new String[]{"dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive",
+                                "dml_utils_fixtures.case_insensitive"},
+                        new String[]{"A", "B", "X", "p"},
+                        new String[]{"a", "b", "x", "q"});
+                assertEquals(-1, multiText.getOFirstDifference(),
+                        "three case-insensitive equal columns fall through to the fourth");
+                assertEquals(4, multiText.getOFirstDifferencePosition());
             } catch (Exception | Error error) {
                 failure = error;
                 throw error;
