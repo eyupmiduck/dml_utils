@@ -1512,13 +1512,13 @@ class MigrationTablesTest extends PostgresTestBase {
         Long runId = insertRun();
 
         assertEquals(0, dsl.fetchOne(
-                        "SELECT count(*)::int FROM pg_catalog.pg_constraint con"
-                                + " JOIN pg_catalog.pg_class c ON c.oid = con.conrelid"
-                                + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
-                                + " WHERE n.nspname = 'dml_utils_data'"
-                                + " AND c.relname = 'migration_boundary'"
-                                + " AND con.conname = 'migration_boundary_key_check'")
-                .get(0, Integer.class),
+                                "SELECT count(*)::int FROM pg_catalog.pg_constraint con"
+                                        + " JOIN pg_catalog.pg_class c ON c.oid = con.conrelid"
+                                        + " JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                                        + " WHERE n.nspname = 'dml_utils_data'"
+                                        + " AND c.relname = 'migration_boundary'"
+                                        + " AND con.conname = 'migration_boundary_key_check'")
+                        .get(0, Integer.class),
                 "the old migration_boundary_key_check CHECK constraint should be dropped");
         assertTrue(triggerExists("dml_utils_data", "migration_boundary",
                         "migration_boundary_validate_key"),
