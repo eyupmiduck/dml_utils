@@ -394,8 +394,9 @@ jOOQ codegen and tests. CI: GitHub Actions (`.github/workflows/maven.yml`) runs
       domain. The generated `Domains` -> UDT -> schema class -> tables ->
       `Domains` initialisation cycle throws during class loading.
       `dml_utils_data.migration_key` is a bare composite type, and its "at least
-      one populated array" rule is a table check constraint (`migration_boundary_key_check`). It packs a boundary's
-      primary-key value
+      one populated array" rule is enforced by the `migration_boundary_validate_key`
+      trigger (`dml_utils_data.check_migration_boundary_key`), not by a domain. It
+      packs a boundary's primary-key value
       as position-aligned arrays, one per key kind, so a primary key of one to
       four columns is supported.
 

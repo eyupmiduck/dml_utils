@@ -22,8 +22,8 @@ this document.
 ## 1. Executive summary
 
 1. **Chunk SQL planning is not the bottleneck; the worker's fixed statement and
-   helper overhead is.** On PostgreSQL 18, with the 4-column benchmark fixture
-   (1,000,000 rows, 1,000-row chunks, 1 thread), `primary_key` / `noop` takes
+   helper overhead is.** On PostgreSQL 18, with the 4-column benchmark fixture (1,000,000 rows, 1,000-row chunks, 1
+   thread), `primary_key` / `noop` takes
    about **3.42 ms/chunk** with `synchronous_commit = on` and **1.48–1.58
    ms/chunk** with `synchronous_commit = off`. The rendered chunk statement
    itself plans in roughly **0.015–0.09 ms** (about 0.02 ms/chunk for the actual
@@ -77,23 +77,23 @@ this document.
 5. **The box-disjunction `WHERE` clause is not worth simplifying to row-value
    comparisons.** PostgreSQL 18's planner still estimates row-value comparisons
    very poorly. On a 4-column fixture:
-   - current box clause: accurate estimates (within a few percent of actual rows)
-     and stable `BitmapOr`/`Index` plans;
-   - plain row comparison `(k1,k2,k3,k4) >= (…) AND (…) < (…)`: for `d = 1`,
-     estimated about **20% of the table** regardless of range size (e.g.
-     198,767 estimated vs 10 actual rows); for `d >= 2`, estimated **1 row**
-     (e.g. 1 estimated vs 10,000 actual), changing the plan to a plain
-     `Index Scan`;
-   - mixed suffix row-comparison form: estimates ranged from ~4% to ~20% of the
-     table for 10–10,000-row ranges.
-   Planning time saved by the shorter forms is at most **~0.04–0.05 ms/chunk**
-   (box 0.03–0.09 ms vs row-comparison 0.015–0.047 ms in a 200-iteration
-   microbenchmark), with no consistent execution-time win and a clear
-   plan-quality risk. Factoring the common equality prefix out of the box
-   disjunction shortens the rendered SQL by 22–30% for intermediate first-
-   difference positions (`d = 2..n-1`), but measured planning time and
-   end-to-end time were within noise; it is a readability cleanup at best, not
-   an optimisation.
+    - current box clause: accurate estimates (within a few percent of actual rows)
+      and stable `BitmapOr`/`Index` plans;
+    - plain row comparison `(k1,k2,k3,k4) >= (…) AND (…) < (…)`: for `d = 1`,
+      estimated about **20% of the table** regardless of range size (e.g.
+      198,767 estimated vs 10 actual rows); for `d >= 2`, estimated **1 row**
+      (e.g. 1 estimated vs 10,000 actual), changing the plan to a plain
+      `Index Scan`;
+    - mixed suffix row-comparison form: estimates ranged from ~4% to ~20% of the
+      table for 10–10,000-row ranges.
+      Planning time saved by the shorter forms is at most **~0.04–0.05 ms/chunk**
+      (box 0.03–0.09 ms vs row-comparison 0.015–0.047 ms in a 200-iteration
+      microbenchmark), with no consistent execution-time win and a clear
+      plan-quality risk. Factoring the common equality prefix out of the box
+      disjunction shortens the rendered SQL by 22–30% for intermediate first-
+      difference positions (`d = 2..n-1`), but measured planning time and
+      end-to-end time were within noise; it is a readability cleanup at best, not
+      an optimisation.
 
 6. **No PostgreSQL 18-only optimisation was required or found.** The planner
    behaviour and viable changes are PostgreSQL 17-compatible; a quick PostgreSQL
@@ -135,12 +135,12 @@ this document.
 `primary_key`, 4-column key, 1 thread, 1,000-row chunks (1,000 chunks), 3
 measured runs each:
 
-| workload | `synchronous_commit` | range calc | chunk time | total |
-|----------|----------------------|------------|------------|-------|
-| `noop`   | `on` (default)       | 0.281 s median | **3.420 s** (3.42 ms/chunk) | 3.69 s median |
-| `insert` | `on` (default)       | 0.277 s median | **4.241 s** (4.24 ms/chunk) | 4.50 s median (one 4.97 s outlier) |
-| `noop`   | `off`                | ~0.30 s | **1.48–1.58 ms/chunk** (initial 3 runs: 1.58/1.48/1.49 ms) | 1.79–1.92 s |
-| `insert` | `off`                | ~0.32 s | **2.27–2.31 ms/chunk** | 2.59–2.63 s |
+| workload | `synchronous_commit` | range calc     | chunk time                                                 | total                              |
+|----------|----------------------|----------------|------------------------------------------------------------|------------------------------------|
+| `noop`   | `on` (default)       | 0.281 s median | **3.420 s** (3.42 ms/chunk)                                | 3.69 s median                      |
+| `insert` | `on` (default)       | 0.277 s median | **4.241 s** (4.24 ms/chunk)                                | 4.50 s median (one 4.97 s outlier) |
+| `noop`   | `off`                | ~0.30 s        | **1.48–1.58 ms/chunk** (initial 3 runs: 1.58/1.48/1.49 ms) | 1.79–1.92 s                        |
+| `insert` | `off`                | ~0.32 s        | **2.27–2.31 ms/chunk**                                     | 2.59–2.63 s                        |
 
 The async-commit figures were used for paired optimisation comparisons because
 they remove the large per-chunk WAL-flush noise on this host. The difference
@@ -168,37 +168,37 @@ calls/chunk** (including boundary calculation). Plans: **620 - 347 = 273 /
 
 #### Worker loop statements per chunk (22 calls/chunk baseline)
 
-| Path | SQL statement executions per chunk | Notes |
-|------|-----------------------------------|-------|
-| Stop check, top of loop | 1 outer `SELECT` | Runs N+1 times for N chunks (one final no-work check). |
-| Stop check, post-claim | 1 outer `SELECT` | Fresh snapshot after the claim row lock; runs N times. |
-| `migration_run_attempt_failed` SQL-function body | 2 | Called by both stop checks. |
-| `migration_run_coordinator_alive` SQL-function body | 2 | Called by both stop checks; **planned on each call** (201 plans for 201 calls in the 100-chunk run). |
-| `migration_run_processing_lock_key` / `hashtextextended` | 4 | Two evaluations inside each coordinator-liveness call (lock-key expression evaluated twice per liveness check). |
-| `claim_next_migration_boundary` outer call | 1 | PL/pgSQL function call from the worker. |
-| Claim inner `SELECT ... FOR NO KEY UPDATE SKIP LOCKED` | 1 | Boundary lookup and lock. |
-| `migration_chunk_render_inputs` outer call | 1 | PL/pgSQL wrapper from claim. |
-| `migration_chunk_render_inputs` inner boundary/next/leaf/pair query | 1 | Calls `migration_key_pair_values`; one statement. |
-| `o_has_more` `EXISTS` query | 1 | Boundary scan with next-boundary join. |
-| `build_chunk_boundary_literals` `SELECT ... INTO` | 1 | Inside `render_prepared_chunk_sql`. |
-| `build_chunk_range_boxes` blank-name `EXISTS (SELECT unnest …)` | 1 | Inside `build_chunk_range_boxes`; validates column names again per chunk. |
-| Chunk SQL (`EXECUTE l_chunk_sql`) | 1 | The prepared template with the rendered clause. |
-| `pg_background_report_progress` | 1 | Progress reporting. |
-| `complete_migration_boundary` outer call | 1 | PL/pgSQL function call from the worker. |
-| `complete_migration_boundary` data-modifying CTE | 1 | Boundary UPDATE + progress-shard upsert. |
-| `migration_boundary_key_check` -> `migration_key_is_canonical` | 1 | Re-evaluated by the CHECK constraint on every boundary UPDATE. |
-| **Total worker** | **22** | Single-relation primary-key run, normal success path, no retries/throttle. |
-| **Text-key extra dynamic SQL** | **1 per compared text column** | Up to key arity; measured 4/chunk for a 4-column all-text key (§3.3). |
+| Path                                                                | SQL statement executions per chunk | Notes                                                                                                           |
+|---------------------------------------------------------------------|------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| Stop check, top of loop                                             | 1 outer `SELECT`                   | Runs N+1 times for N chunks (one final no-work check).                                                          |
+| Stop check, post-claim                                              | 1 outer `SELECT`                   | Fresh snapshot after the claim row lock; runs N times.                                                          |
+| `migration_run_attempt_failed` SQL-function body                    | 2                                  | Called by both stop checks.                                                                                     |
+| `migration_run_coordinator_alive` SQL-function body                 | 2                                  | Called by both stop checks; **planned on each call** (201 plans for 201 calls in the 100-chunk run).            |
+| `migration_run_processing_lock_key` / `hashtextextended`            | 4                                  | Two evaluations inside each coordinator-liveness call (lock-key expression evaluated twice per liveness check). |
+| `claim_next_migration_boundary` outer call                          | 1                                  | PL/pgSQL function call from the worker.                                                                         |
+| Claim inner `SELECT ... FOR NO KEY UPDATE SKIP LOCKED`              | 1                                  | Boundary lookup and lock.                                                                                       |
+| `migration_chunk_render_inputs` outer call                          | 1                                  | PL/pgSQL wrapper from claim.                                                                                    |
+| `migration_chunk_render_inputs` inner boundary/next/leaf/pair query | 1                                  | Calls `migration_key_pair_values`; one statement.                                                               |
+| `o_has_more` `EXISTS` query                                         | 1                                  | Boundary scan with next-boundary join.                                                                          |
+| `build_chunk_boundary_literals` `SELECT ... INTO`                   | 1                                  | Inside `render_prepared_chunk_sql`.                                                                             |
+| `build_chunk_range_boxes` blank-name `EXISTS (SELECT unnest …)`     | 1                                  | Inside `build_chunk_range_boxes`; validates column names again per chunk.                                       |
+| Chunk SQL (`EXECUTE l_chunk_sql`)                                   | 1                                  | The prepared template with the rendered clause.                                                                 |
+| `pg_background_report_progress`                                     | 1                                  | Progress reporting.                                                                                             |
+| `complete_migration_boundary` outer call                            | 1                                  | PL/pgSQL function call from the worker.                                                                         |
+| `complete_migration_boundary` data-modifying CTE                    | 1                                  | Boundary UPDATE + progress-shard upsert.                                                                        |
+| `migration_boundary_key_check` -> `migration_key_is_canonical`      | 1                                  | Re-evaluated by the CHECK constraint on every boundary UPDATE.                                                  |
+| **Total worker**                                                    | **22**                             | Single-relation primary-key run, normal success path, no retries/throttle.                                      |
+| **Text-key extra dynamic SQL**                                      | **1 per compared text column**     | Up to key arity; measured 4/chunk for a 4-column all-text key (§3.3).                                           |
 
-#### Boundary-calculation statements per boundary (3 calls/boundary, O(chunks) once per run)
+#### Boundary-calculation statements per boundary (3 calls/boundary, O (chunks) once per run)
 
-| Path | Executions | Notes |
-|------|------------|-------|
-| `migration_key_is_canonical` on boundary INSERT | 1 per boundary | The CHECK constraint still fires on INSERT. |
+| Path                                                                                       | Executions     | Notes                                                                        |
+|--------------------------------------------------------------------------------------------|----------------|------------------------------------------------------------------------------|
+| `migration_key_is_canonical` on boundary INSERT                                            | 1 per boundary | The CHECK constraint still fires on INSERT.                                  |
 | `migration_boundary_leaf` -> `check_migration_boundary_leaf()` `SELECT run.partition_wise` | 1 per boundary | Trigger fires on INSERT; its UPDATE fast path skips the query on completion. |
-| `migration_boundary_run_fk` check `SELECT … FROM migration_run FOR KEY SHARE` | 1 per boundary | FK validation for each inserted boundary. |
+| `migration_boundary_run_fk` check `SELECT … FROM migration_run FOR KEY SHARE`              | 1 per boundary | FK validation for each inserted boundary.                                    |
 
-These three O(chunks) boundary-insert statements explain the difference between
+These three O (chunks) boundary-insert statements explain the difference between
 25.03 calls/chunk total and 22 calls/chunk inside the worker loop.
 `migration_run_worker_progress`'s FK check is **not** per chunk: the progress
 row is inserted once per worker and updated after that (confirmed by the
@@ -212,8 +212,8 @@ The expensive hidden plan in the baseline is not the user chunk SQL. On the
 twice per chunk). `migration_run_attempt_failed`'s body had `plans = 7` for 202
 calls (its SQL function body plan is cached), while the `coordinator_alive`
 query was re-planned on every invocation. The chunk statements themselves had
-`plans = calls` (expected, because each chunk has different literals) but only
-**~0.02 ms plan time/chunk** across all chunk shapes in that run; a separate
+`plans = calls` (expected, because each chunk has different literals) but only **~0.02 ms plan time/chunk** across all
+chunk shapes in that run; a separate
 200-iteration planning microbench across scratch tables measured 0.03–0.09 ms
 for the 4-column box clause depending on the first-difference position (§5).
 
@@ -223,8 +223,8 @@ for the 4-column box clause depending on the first-difference position (§5).
 
 ### 3.1 Inline stop-check predicates and cache worker-invariant values (recommended, P1)
 
-**Where:** `dml_utils_lib.run_migration_worker` has four stop-check queries
-(top of loop, post-claim, retry-backoff sleep, throttle sleep). The two
+**Where:** `dml_utils_lib.run_migration_worker` has four stop-check queries (top of loop, post-claim, retry-backoff
+sleep, throttle sleep). The two
 `migration_run_coordinator_alive`/`migration_run_attempt_failed` calls in each
 query go through SQL functions with `SET search_path`, which prevents simple
 inlining and causes the `pg_locks` query to be planned on each execution.
@@ -250,21 +250,21 @@ inlining and causes the `pg_locks` query to be planned on each execution.
 session, coordinator advisory lock held in the same session, run row fetched
 each iteration):**
 
-| Shape | µs per stop query |
-|-------|-------------------|
+| Shape                                                                         | µs per stop query          |
+|-------------------------------------------------------------------------------|----------------------------|
 | original (`migration_run_attempt_failed` + `migration_run_coordinator_alive`) | 219.38 / 212.87 (two runs) |
-| inlined predicates with cached key/OID | 72.43 / 64.75 (two runs) |
+| inlined predicates with cached key/OID                                        | 72.43 / 64.75 (two runs)   |
 
 Saving: **~145 µs per stop check**, **~290 µs/chunk** because the top and
 post-claim stop checks both run per chunk.
 
 **Real worker / `pg_stat_statements` effect (100 chunks, `noop`, 4-column key):**
 
-| Metric | Baseline | Inline-stop prototype | Delta |
-|--------|----------|-----------------------|-------|
-| total calls (100-chunk run) | 2,678 | 1,875 | **-803 (-8.03/chunk)** |
-| total plans | 620 | 417 | **-203 (-2.03/chunk)** |
-| total plan time | 68.94 ms | 44.44 ms | **-24.50 ms (-0.245 ms/chunk)** |
+| Metric                      | Baseline | Inline-stop prototype | Delta                           |
+|-----------------------------|----------|-----------------------|---------------------------------|
+| total calls (100-chunk run) | 2,678    | 1,875                 | **-803 (-8.03/chunk)**          |
+| total plans                 | 620      | 417                   | **-203 (-2.03/chunk)**          |
+| total plan time             | 68.94 ms | 44.44 ms              | **-24.50 ms (-0.245 ms/chunk)** |
 
 The removed statements are the 2 `migration_run_attempt_failed` bodies, the 2
 `migration_run_coordinator_alive` bodies and the 4 lock-key
@@ -320,10 +320,10 @@ with a `BEFORE INSERT` trigger calling the same validator changed:
 `complete_migration_boundary` for 1,000 synthetic pending boundaries in one
 transaction (no WAL sync per call) gave noisy but consistent separation:
 
-| State | Completion µs/call (repeated 1,000-call runs) |
-|-------|-----------------------------------------------|
-| CHECK present (baseline and restored) | 175–299 µs (median ~172–196 in the batches; restored 173/164) |
-| CHECK removed (not a valid final implementation) | 105–209 µs (median ~112 in the same batch) |
+| State                                            | Completion µs/call (repeated 1,000-call runs)                 |
+|--------------------------------------------------|---------------------------------------------------------------|
+| CHECK present (baseline and restored)            | 175–299 µs (median ~172–196 in the batches; restored 173/164) |
+| CHECK removed (not a valid final implementation) | 105–209 µs (median ~112 in the same batch)                    |
 
 Observed saving is roughly **50–80 µs/chunk** (host-noisy). The end-to-end
 async-commit `noop` runs did not show a clear delta above host noise, but the
@@ -357,20 +357,19 @@ boundaries with `EXECUTE pg_catalog.format('SELECT (%L::text COLLATE %s = ...),
 the collation is an identifier, it is interpolated and executed dynamically for
 every column comparison.
 
-**Measured behaviour:** on a 4-column all-text key
-(`ARRAY['text','text','text','text']`, first difference in column 4):
+**Measured behaviour:** on a 4-column all-text key (`ARRAY['text','text','text','text']`, first difference in column 4):
 
 - `render_prepared_chunk_sql` executed **4 dynamic `SELECT … COLLATE …`
   statements per render** (400 calls / 400 plans over 100 renders);
 - render cost: **158 µs/call** versus **34 µs/call** for the 4-column bigint
   case;
-- `build_chunk_boundary_literals` itself was the dominant called statement
-  (100 calls, 9.19 ms exec in the 100-render microbenchmark including
+- `build_chunk_boundary_literals` itself was the dominant called statement (100 calls, 9.19 ms exec in the 100-render
+  microbenchmark including
   instrumentation).
 
 For a 2-column text+bigint key, one dynamic statement per render and 57.8 µs
-render cost were measured. The current `ordered_key` benchmark fixture
-(`created_at timestamptz, id uuid`) does not exercise this path, but the nexus
+render cost were measured. The current `ordered_key` benchmark fixture (`created_at timestamptz, id uuid`) does not
+exercise this path, but the nexus
 four-column text/bytea key (ADR 0006) can.
 
 **Optimisation directions (not prototyped end to end):**
@@ -394,11 +393,11 @@ changes.
 These are real statement-count reductions but much smaller wall-clock effects
 than §3.1–3.3. Measured costs:
 
-- **Render path (bigint key):** `render_prepared_chunk_sql` microbenchmark =
-  **34.15 µs/call**; of that `build_chunk_boundary_literals` ~17.6 µs and
+- **Render path (bigint key):** `render_prepared_chunk_sql` microbenchmark = **34.15 µs/call**; of that
+  `build_chunk_boundary_literals` ~17.6 µs and
   `build_chunk_range_boxes` ~12.0 µs; the `EXISTS (SELECT unnest … btrim)`
-  validation inside `build_chunk_range_boxes` costs ~3–3.5 µs/call and is
-  **1 SQL statement/chunk**. Moving column-name validation to
+  validation inside `build_chunk_range_boxes` costs ~3–3.5 µs/call and is **1 SQL statement/chunk**. Moving column-name
+  validation to
   `prepare_chunk_sql_render` (or replacing the SQL `EXISTS` with a PL/pgSQL
   loop / a fast validated-internal path) removes that statement. Inlining the
   literal builder into the renderer removes the `SELECT … INTO` statement and
@@ -413,8 +412,8 @@ than §3.1–3.3. Measured costs:
   join/terminal arrays measured ~70 µs). Inlining the render-inputs query
   directly into `claim_next_migration_boundary` removed the outer
   `migration_chunk_render_inputs` statement (pss combo totals 1,875 -> 1,779
-  calls per 100 chunks, -1/chunk) and measured **137–162 µs/call** for claim
-  (saving ~10–30 µs/chunk). Combining the claim lookup, render-input lookup and
+  calls per 100 chunks, -1/chunk) and measured **137–162 µs/call** for claim (saving ~10–30 µs/chunk). Combining the
+  claim lookup, render-input lookup and
   `o_has_more` query into one statement is possible (the claim row lock is on
   `b`; `next`/leaf joins can ride along) and could remove 2–3 statements/chunk,
   but needs careful preservation of the `FOR NO KEY UPDATE OF b SKIP LOCKED`
@@ -432,8 +431,8 @@ than §3.1–3.3. Measured costs:
 - **Boundary-calculation adjacent work (not worker loop):** the 3 nested
   statements per boundary in §2.3 (canonical CHECK on INSERT, leaf-trigger
   `SELECT run.partition_wise`, FK `FOR KEY SHARE`) cost on the order of
-  ~27 µs/boundary in the 100-chunk pss capture, i.e. ~27 ms for 1,000 chunks
-  (~10% of the ~0.27 s boundary calculation). If boundary calculation becomes a
+  ~27 µs/boundary in the 100-chunk pss capture, i.e. ~27 ms for 1,000 chunks (~10% of the ~0.27 s boundary calculation).
+  If boundary calculation becomes a
   target later, batch/optimise those per-row checks separately; they do not
   affect the chunk worker loop itself.
 
@@ -485,16 +484,16 @@ non-final range:
 - otherwise: **`2*(n-d)+1` boxes** (lower tail, middle, upper tail); lower and
   upper tails each expand the suffix range into `n-d` boxes.
 
-For a 4-column key with a 4-column first-difference position, predicate counts
-(SQL comparison tokens, ignoring parentheses/ANDs) and rendered clause lengths
+For a 4-column key with a 4-column first-difference position, predicate counts (SQL comparison tokens, ignoring
+parentheses/ANDs) and rendered clause lengths
 for representative boundaries:
 
-| first diff `d` | boxes | comparison tokens | current clause chars | factored-prefix chars | row-value chars | mixed-suffix chars |
-|----------------|-------|-------------------|----------------------|-----------------------|-----------------|--------------------|
-| 1 | 7 | 20 | 474 | 474 | 166 | 166 (rowcmp; mixed form 228, 3 boxes) |
-| 2 | 5 | 17 | 409 | 315 | 170 | 154 |
-| 3 | 3 | 12 | 287 | 193 | 170 | 138 |
-| 4 | 1 | 5 | 114 | 116 (extra parens; can be kept identical) | 169 | 114 |
+| first diff `d` | boxes | comparison tokens | current clause chars | factored-prefix chars                     | row-value chars | mixed-suffix chars                    |
+|----------------|-------|-------------------|----------------------|-------------------------------------------|-----------------|---------------------------------------|
+| 1              | 7     | 20                | 474                  | 474                                       | 166             | 166 (rowcmp; mixed form 228, 3 boxes) |
+| 2              | 5     | 17                | 409                  | 315                                       | 170             | 154                                   |
+| 3              | 3     | 12                | 287                  | 193                                       | 170             | 138                                   |
+| 4              | 1     | 5                 | 114                  | 116 (extra parens; can be kept identical) | 169             | 114                                   |
 
 For 3-column keys the worst case is 5 boxes / 12 comparisons; for 4 columns
 7 boxes / 20 comparisons. This is the source of the "complex WHERE clause"
@@ -509,24 +508,24 @@ keys. Tested ranges of 10, 100, 1,000, 10,000 rows (and up to 100,000 for
 `d = 1`) where the first differing position was controlled. Representative
 `EXPLAIN (ANALYZE, BUFFERS)` results (second execution, warm cache):
 
-| shape (4-col, size) | variant | plan top | estimated rows | actual rows | planning ms (1 run) |
-|---------------------|---------|----------|----------------|-------------|---------------------|
-| d=1, 10 rows | box | Bitmap Heap + BitmapOr | 10 | 10 | ~0.06–0.12 |
-| d=1, 10 rows | rowcmp | Bitmap Heap + index | **198,767** | 10 | ~0.02–0.05 |
-| d=1, 10 rows | mixed2 | Bitmap Heap + index | **198,767** | 10 | ~0.02–0.05 |
-| d=2, 100 rows | box | Bitmap Heap + BitmapOr | 103 | 100 | ~0.05 |
-| d=2, 100 rows | rowcmp | **Index Scan** | **1** | 100 | ~0.02–0.04 |
-| d=2, 100 rows | mixed2 | Bitmap Heap + index | ~63,905 | 100 | ~0.02 |
-| d=3, 1,000 rows | box | Bitmap Heap + BitmapOr | 985 | 1,000 | ~0.10 |
-| d=3, 1,000 rows | rowcmp | **Index Scan** | **1** | 1,000 | ~0.03–0.05 |
-| d=3, 1,000 rows | mixed2 | Bitmap Heap + index | ~15,054 | 1,000 | ~0.03–0.06 |
-| d=4, 1,000 rows | box | Index Scan | 1,022 | 1,000 | ~0.03 |
-| d=4, 1,000 rows | rowcmp | Index Scan | **1** | 1,000 | ~0.03 |
+| shape (4-col, size) | variant | plan top               | estimated rows | actual rows | planning ms (1 run) |
+|---------------------|---------|------------------------|----------------|-------------|---------------------|
+| d=1, 10 rows        | box     | Bitmap Heap + BitmapOr | 10             | 10          | ~0.06–0.12          |
+| d=1, 10 rows        | rowcmp  | Bitmap Heap + index    | **198,767**    | 10          | ~0.02–0.05          |
+| d=1, 10 rows        | mixed2  | Bitmap Heap + index    | **198,767**    | 10          | ~0.02–0.05          |
+| d=2, 100 rows       | box     | Bitmap Heap + BitmapOr | 103            | 100         | ~0.05               |
+| d=2, 100 rows       | rowcmp  | **Index Scan**         | **1**          | 100         | ~0.02–0.04          |
+| d=2, 100 rows       | mixed2  | Bitmap Heap + index    | ~63,905        | 100         | ~0.02               |
+| d=3, 1,000 rows     | box     | Bitmap Heap + BitmapOr | 985            | 1,000       | ~0.10               |
+| d=3, 1,000 rows     | rowcmp  | **Index Scan**         | **1**          | 1,000       | ~0.03–0.05          |
+| d=3, 1,000 rows     | mixed2  | Bitmap Heap + index    | ~15,054        | 1,000       | ~0.03–0.06          |
+| d=4, 1,000 rows     | box     | Index Scan             | 1,022          | 1,000       | ~0.03               |
+| d=4, 1,000 rows     | rowcmp  | Index Scan             | **1**          | 1,000       | ~0.03               |
 
 Key observations:
 
-- The current box clause gives estimates close to actual rows across shapes
-  (e.g. 9,912 vs 10,000 for a large `d=1` range; 985 vs 1,000 for `d=3`), and
+- The current box clause gives estimates close to actual rows across shapes (e.g. 9,912 vs 10,000 for a large `d=1`
+  range; 985 vs 1,000 for `d=3`), and
   chooses `BitmapOr` for `d < n` / `Index Scan` for `d = n`.
 - Plain row-value comparison is badly mis-estimated on PostgreSQL 18:
   `d = 1` gives a roughly constant **~20% of the table** estimate regardless of
@@ -542,8 +541,8 @@ Key observations:
   other schemas/statistics; the strong estimates of the box form are the reason
   to keep it.
 - A PostgreSQL 17 control on an identical 1M-row 4-column table produced the
-  same box estimate (`rows=10`, `BitmapOr`) and row-comparison estimate
-  (`rows≈197,800`, `Bitmap Heap`/index) for the same query. No PostgreSQL 18
+  same box estimate (`rows=10`, `BitmapOr`) and row-comparison estimate (`rows≈197,800`, `Bitmap Heap`/index) for the
+  same query. No PostgreSQL 18
   planner improvement changes the conclusion.
 
 ### 5.3 Planning-time microbenchmark
@@ -552,16 +551,16 @@ Key observations:
 ON)` (same session, warm catalog; first 20 discarded; values are average
 `Planning Time` in ms):
 
-| variant | d=1 range (100–10k) | d=2 range | d=3 range | d=4 range |
-|---------|---------------------|-----------|-----------|-----------|
-| box | 0.047–0.054 | 0.046–0.076 | 0.052–0.091 | 0.031–0.041 |
-| box_factored | 0.046–0.060 | 0.056–0.080 | 0.060–0.085 | 0.038–0.043 |
-| rowcmp | 0.014–0.018 | 0.025–0.039 | 0.030–0.042 | 0.021–0.034 |
-| mixed | 0.022–0.025 | 0.041–0.076 | 0.064–0.118 | 0.035–0.040 |
-| mixed2 | 0.015–0.017 | 0.024–0.035 | 0.034–0.048 | 0.035–0.039 |
+| variant      | d=1 range (100–10k) | d=2 range   | d=3 range   | d=4 range   |
+|--------------|---------------------|-------------|-------------|-------------|
+| box          | 0.047–0.054         | 0.046–0.076 | 0.052–0.091 | 0.031–0.041 |
+| box_factored | 0.046–0.060         | 0.056–0.080 | 0.060–0.085 | 0.038–0.043 |
+| rowcmp       | 0.014–0.018         | 0.025–0.039 | 0.030–0.042 | 0.021–0.034 |
+| mixed        | 0.022–0.025         | 0.041–0.076 | 0.064–0.118 | 0.035–0.040 |
+| mixed2       | 0.015–0.017         | 0.024–0.035 | 0.034–0.048 | 0.035–0.039 |
 
-The most a shorter clause can save in planning is ~0.04–0.05 ms/chunk
-(box 0.05–0.09 vs rowcmp/mixed2 ~0.015–0.04), i.e. roughly 1–3% of the
+The most a shorter clause can save in planning is ~0.04–0.05 ms/chunk (box 0.05–0.09 vs rowcmp/mixed2 ~0.015–0.04), i.e.
+roughly 1–3% of the
 async-commit noop chunk time and less with synchronous commit or real row work.
 Box factoring does not consistently reduce planning time because the planner
 still expands the same disjunctive index conditions; it only reduces SQL text.
@@ -573,14 +572,14 @@ To test real chunk statements rather than just `EXPLAIN`, the scratch
 plain-rowcmp, and mixed-suffix-rowcmp implementations (semantics verified by
 equal row counts for 4-column ranges at all four first-difference positions and
 final/non-final flags), then 1,000-chunk async-commit inserted/noop runs were
-run alternating with the original. Results were dominated by host noise
-(medians for insert chunk time around 2.0–2.1 ms original, 1.96–2.03 factored,
+run alternating with the original. Results were dominated by host noise (medians for insert chunk time around 2.0–2.1 ms
+original, 1.96–2.03 factored,
 1.92–1.95 rowcmp, 1.97–1.99 mixed2; noop 1.3–1.5 ms for all variants with
 individual run outliers up to 2+ ms). No variant showed a reliable,
 reproducible win, and the row-comparison variants carry the estimate/plan
 risks above. **Recommendation: keep the current box predicate unchanged.** If
-readability is desired later, factoring the common prefix is semantically safe
-(same estimates/plans) and shortens SQL for `d = 2..n-1`, but measured
+readability is desired later, factoring the common prefix is semantically safe (same estimates/plans) and shortens SQL
+for `d = 2..n-1`, but measured
 planning/execution gain is negligible; treat it as cleanup, not optimisation.
 
 ---
@@ -623,8 +622,8 @@ get its own focused tests and paired A/B benchmark on a quiet host.
    **-8 statements/chunk, -2 plans/chunk, ~0.2–0.3 ms/chunk saving**; no schema
    or API change; PG17+.
 2. **P2 — Eliminate canonical-key validation from boundary UPDATEs.** New
-   changeset dropping `migration_boundary_key_check` and adding a trigger
-   (INSERT-only or `INSERT OR UPDATE OF boundary_id` with unchanged fast path)
+   changeset dropping `migration_boundary_key_check` and adding a trigger (INSERT-only or
+   `INSERT OR UPDATE OF boundary_id` with unchanged fast path)
    that preserves `23514`/constraint-name behavior for invalid input; update
    rollback/catalog/constraint tests and comments; verify direct invalid insert
    and update paths. Expected: **-1 statement/chunk** and roughly **50–80 µs/
@@ -704,10 +703,9 @@ baseline can use `BENCH_COLLECT_STATS=0` or a direct SQL harness as done here.
 
 ## 9. Code references
 
-- `procedures/dml_utils_lib/run_migration_worker.sql` — loop, stop checks
-  (top ~139–171, post-claim ~227–254, retry sleep ~411–445, throttle ~472–504),
-  claim (~193–225), render (~301–321), execute/progress (~323–351), commit
-  (~474).
+- `procedures/dml_utils_lib/run_migration_worker.sql` — loop, stop checks (top ~139–171, post-claim ~227–254, retry
+  sleep ~411–445, throttle ~472–504),
+  claim (~193–225), render (~301–321), execute/progress (~323–351), commit (~474).
 - `functions/dml_utils_lib/migration_run_attempt_failed.sql`,
   `migration_run_coordinator_alive.sql`,
   `migration_run_processing_lock_key.sql` — stop-check SQL functions.
