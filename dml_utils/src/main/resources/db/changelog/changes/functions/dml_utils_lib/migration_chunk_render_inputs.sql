@@ -116,8 +116,9 @@ $$;
 COMMENT ON FUNCTION dml_utils_lib.migration_chunk_render_inputs IS
     'Derives one chunk''s render inputs (leaf ordinal, chunk schema/table, start '
         'and end key values, final flag) from an already selected start boundary '
-        'and its following boundary. Used by claim_next_migration_boundary to '
-        'return the render inputs for the boundary a worker claimed. '
+        'and its following boundary. claim_next_migration_boundary inlines the '
+        'same derivation (and its has-more check) to avoid an extra per-chunk '
+        'statement; keep this helper and that inline query in step. '
         'For partition-wise runs the last chunk of each leaf is ended at the '
         'manifest terminal snapshot with an inclusive bound and marked final; a '
         'missing manifest leaf or terminal snapshot raises 55000. Returns no row '

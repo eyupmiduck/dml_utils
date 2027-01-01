@@ -78,38 +78,116 @@ BEGIN
           AND boundary_no = o_boundary_no;
     END IF;
 
-    SELECT info.o_leaf_ordinal,
-           info.o_chunk_schema_name,
-           info.o_chunk_table_name,
-           info.o_start_values,
-           info.o_end_values,
-           info.o_is_final
-    INTO o_leaf_ordinal, o_chunk_schema_name, o_chunk_table_name,
-        o_start_values, o_end_values, o_is_final
-    FROM dml_utils_lib.migration_chunk_render_inputs(
-                 i_run_id => i_run_id,
-                 i_boundary_no => o_boundary_no::dml_utils_data.non_negative_bigint,
-                 i_partition_wise => i_partition_wise,
-                 i_key_kinds => i_key_kinds,
-                 i_default_schema_name => i_default_schema_name,
-                 i_default_table_name => i_default_table_name) AS info;
+    -- Derive the render inputs and o_has_more in one statement rather than
+    -- calling migration_chunk_render_inputs and then running a second query. That
+    -- removes two per-chunk SQL statements while keeping the public helper for
+    -- explain/direct callers; keep this query and its partition-wise handling in
+    -- step with migration_chunk_render_inputs. The claimed row b is locked, so
+    -- the render-input lookup sees the same boundary and following boundary as the
+    -- claim query. o_has_more uses the same join+next shape as the claim query so
+    -- the terminal boundary is not mistaken for pending work; it may include
+    -- boundaries currently claimed by other workers or waiting out a retry
+    -- backoff, because the caller uses it only to decide whether to throttle
+    -- after a successful chunk.
+    DECLARE
+        l_end_leaf_ordinal     integer;
+        l_terminal_bigint      bigint[];
+        l_terminal_text        text[];
+        l_terminal_uuid        uuid[];
+        l_terminal_timestamptz timestamptz[];
+        l_terminal_bytea       bytea[];
+        l_terminal_key         dml_utils_data.migration_key;
+    BEGIN
+        SELECT b.leaf_ordinal,
+               next.leaf_ordinal,
+               leaf.leaf_schema_name::text,
+               leaf.leaf_name::text,
+               (leaf.terminal_boundary_id).bigint_values,
+               (leaf.terminal_boundary_id).text_values,
+               (leaf.terminal_boundary_id).uuid_values,
+               (leaf.terminal_boundary_id).timestamptz_values,
+               (leaf.terminal_boundary_id).bytea_values,
+               pair.o_start_values,
+               pair.o_end_values,
+               NOT EXISTS (SELECT 1
+                           FROM dml_utils_data.migration_boundary AS later
+                           WHERE later.run_id = b.run_id
+                             AND later.boundary_no = b.boundary_no + 2),
+               EXISTS (SELECT 1
+                       FROM dml_utils_data.migration_boundary AS later
+                                JOIN dml_utils_data.migration_boundary AS later_next
+                                     ON later_next.run_id = later.run_id
+                                         AND later_next.boundary_no = later.boundary_no + 1
+                       WHERE later.run_id = b.run_id
+                         AND later.boundary_no <> b.boundary_no
+                         AND later.completed_at IS NULL
+                         AND later.cancelled_at IS NULL)
+        INTO o_leaf_ordinal, l_end_leaf_ordinal, o_chunk_schema_name,
+            o_chunk_table_name, l_terminal_bigint, l_terminal_text,
+            l_terminal_uuid, l_terminal_timestamptz, l_terminal_bytea,
+            o_start_values, o_end_values, o_is_final, o_has_more
+        FROM dml_utils_data.migration_boundary AS b
+                 JOIN dml_utils_data.migration_boundary AS next
+                      ON next.run_id = b.run_id
+                          AND next.boundary_no = b.boundary_no + 1
+                 LEFT JOIN dml_utils_data.migration_run_leaf AS leaf
+                           ON leaf.run_id = b.run_id
+                               AND leaf.leaf_ordinal = b.leaf_ordinal
+                 CROSS JOIN LATERAL dml_utils_lib.migration_key_pair_values(
+                i_start_key => b.boundary_id,
+                i_end_key => next.boundary_id,
+                i_key_kinds => i_key_kinds) AS pair
+        WHERE b.run_id = i_run_id
+          AND b.boundary_no = o_boundary_no;
+
+        IF FOUND THEN
+            IF i_partition_wise::boolean THEN
+                IF o_chunk_schema_name IS NULL THEN
+                    RAISE EXCEPTION 'partition tree changed for run %: leaf ordinal % is missing from the manifest',
+                        i_run_id, o_leaf_ordinal
+                        USING ERRCODE = '55000';
+                END IF;
+
+                -- The next boundary belongs to a different leaf, so this is the
+                -- last chunk of this leaf and the next leaf's start is not a valid
+                -- upper bound for it. End it at the leaf's calculation-time
+                -- high-water snapshot and make the bound inclusive, so deletes
+                -- since calculation cannot regress it.
+                IF l_end_leaf_ordinal IS DISTINCT FROM o_leaf_ordinal THEN
+                    l_terminal_key := ROW (l_terminal_bigint, l_terminal_text,
+                        l_terminal_uuid,
+                        l_terminal_timestamptz, l_terminal_bytea)::dml_utils_data.migration_key;
+                    IF l_terminal_key IS NULL THEN
+                        RAISE EXCEPTION 'leaf ordinal % of run % has no terminal snapshot',
+                            o_leaf_ordinal, i_run_id
+                            USING ERRCODE = '55000';
+                    END IF;
+                    o_end_values := dml_utils_lib.migration_key_values(
+                            i_key => l_terminal_key,
+                            i_key_kinds => i_key_kinds);
+                    o_is_final := true;
+                END IF;
+            ELSE
+                o_chunk_schema_name := i_default_schema_name;
+                o_chunk_table_name := i_default_table_name;
+            END IF;
+        ELSE
+            -- Preserve the helper's no-row output while still reporting has-more
+            -- for the claimed boundary (only reachable if the following boundary
+            -- disappears between the two reads).
+            o_has_more := EXISTS (SELECT 1
+                                  FROM dml_utils_data.migration_boundary AS later
+                                           JOIN dml_utils_data.migration_boundary AS later_next
+                                                ON later_next.run_id = later.run_id
+                                                    AND later_next.boundary_no = later.boundary_no + 1
+                                  WHERE later.run_id = i_run_id
+                                    AND later.boundary_no <> o_boundary_no
+                                    AND later.completed_at IS NULL
+                                    AND later.cancelled_at IS NULL);
+        END IF;
+    END;
 
     o_claimed_at := pg_catalog.clock_timestamp();
-
-    -- o_has_more reports another pending chunk-start boundary for this run,
-    -- using the same join+next shape as the claim query so the terminal boundary
-    -- is not mistaken for pending work. It can include boundaries currently
-    -- claimed by other workers or waiting out a retry backoff; the caller uses
-    -- it only to decide whether to throttle after a successful chunk.
-    o_has_more := EXISTS (SELECT 1
-                          FROM dml_utils_data.migration_boundary AS later
-                                   JOIN dml_utils_data.migration_boundary AS later_next
-                                        ON later_next.run_id = later.run_id
-                                            AND later_next.boundary_no = later.boundary_no + 1
-                          WHERE later.run_id = i_run_id
-                            AND later.boundary_no <> o_boundary_no
-                            AND later.completed_at IS NULL
-                            AND later.cancelled_at IS NULL);
 END;
 $$;
 
@@ -119,7 +197,10 @@ COMMENT ON FUNCTION dml_utils_lib.claim_next_migration_boundary IS
         'the start/end key values, leaf, chunk schema/table, final flag, claim '
         'timestamp (clock_timestamp() for complete_migration_boundary), and '
         'whether another pending chunk-start boundary remains (o_has_more, for '
-        'worker throttling). A boundary with retry_after in the future is skipped '
+        'worker throttling). The render-input derivation and has-more check are '
+        'inlined from migration_chunk_render_inputs (which remains available for '
+        'direct/explain callers) to avoid extra per-chunk statements. A boundary '
+        'with retry_after in the future is skipped '
         'during the global backoff; a new i_attempt_started_at lazily resets the '
         'persisted retry_count/retry_attempt_started_at/retry_after state only when '
         'the claimed boundary still carries retry state (a fresh boundary needs no '
