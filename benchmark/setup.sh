@@ -172,6 +172,12 @@ if ! docker image inspect "$BENCH_IMAGE" >/dev/null 2>&1; then
     "$repo_root/scripts/build-postgres-image.sh" "postgres:${BENCH_IMAGE##*:}"
 fi
 
+# Mount the data volume where the image expects it: /var/lib/postgresql/data
+# on PostgreSQL 17 and earlier, /var/lib/postgresql on 18+ (versioned PGDATA).
+# Resolve it before --refresh removes the existing container and volume, so an
+# uninspectable image fails without destroying the database.
+data_mount="$(bench_data_mount)" || exit 2
+
 docker network inspect "$BENCH_NETWORK" >/dev/null 2>&1 \
     || docker network create "$BENCH_NETWORK" >/dev/null
 
@@ -204,7 +210,7 @@ if ! docker inspect "$BENCH_CONTAINER" >/dev/null 2>&1; then
         -e POSTGRES_USER="$BENCH_DB_USER" \
         -e POSTGRES_PASSWORD="$BENCH_DB_USER" \
         $port_arg \
-        -v "${BENCH_VOLUME}:/var/lib/postgresql/data" \
+        -v "${BENCH_VOLUME}:${data_mount}" \
         "$BENCH_IMAGE" \
         postgres -c max_worker_processes="$BENCH_MAX_WORKER_PROCESSES" \
         -c shared_buffers="$BENCH_SHARED_BUFFERS" \
@@ -239,7 +245,7 @@ else
         || config_mismatch="${config_mismatch:+$config_mismatch, }server settings"
     actual_mounts="$(docker inspect -f '{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' "$BENCH_CONTAINER" 2>/dev/null || true)"
     case "$actual_mounts" in
-        *"$BENCH_VOLUME:/var/lib/postgresql/data "*) ;;
+        *"$BENCH_VOLUME:$data_mount "*) ;;
         *) config_mismatch="${config_mismatch:+$config_mismatch, }volume" ;;
     esac
     actual_network="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$BENCH_CONTAINER" 2>/dev/null || true)"
