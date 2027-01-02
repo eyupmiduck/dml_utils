@@ -173,8 +173,9 @@ chunk when they see the coordinator lock gone). Requires `READ COMMITTED`
 observes workers' autonomous commits and polls the run row.
 
 A run paused with `pause_migration_run` lets the in-flight workers finish their
-current chunk, stops further claims, leaves the remaining boundaries pending and
-returns; re-calling it while paused is a no-op with a notice until
+current chunk, stops before any further chunk is executed, leaves the remaining
+boundaries pending and returns; re-calling it while paused is a no-op with a
+notice until
 `resume_migration_run` clears the flag. Completion wins if every chunk already
 finished. With `i_partition_wise` the parent is declarative partitioned: the
 coordinator's `calculate` phase first finishes one-leaf-per-committed-pass
@@ -323,9 +324,14 @@ updated by `record_migration_boundary_retry`, retries are globally eligible
 after `retry_after`, and a retryable or non-retryable terminal failure is
 recorded with `record_migration_error`, committed, and re-raised with its
 original SQLSTATE/message. Throttle and retry-backoff sleeps are 100 ms slices
-that `COMMIT` between slices and re-check all four stop signals. Exits normally on
-cancel, pause, failure latch, coordinator loss, or no eligible work. The
-launching coordinator must zero `statement_timeout` in its launching session (workers inherit it); `lock_timeout`
+that `COMMIT` between slices and re-check all four stop signals and return
+immediately when one is observed. Between chunks, the worker claims the next
+boundary first and reads the stop signals plus the progress-shard sum in the
+fresh statement after the claim lock (the post-claim check); if that check sees
+cancel, pause, failure latch or coordinator loss, it commits and returns, leaving
+the claimed boundary pending. Exits normally on cancel, pause, failure latch,
+coordinator loss, or no eligible work. The launching coordinator must zero
+`statement_timeout` in its launching session (workers inherit it); `lock_timeout`
 remains inherited.
 
 ### `dml_utils_lib.coordinate_migration_chunks(...)`
