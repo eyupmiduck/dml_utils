@@ -151,48 +151,13 @@ BEGIN
             false);
 
     LOOP
-        -- One query per iteration: cheap stop checks and the shard aggregate for
-        -- the progress estimate. After the COMMIT at the end of each iteration
-        -- this takes a fresh READ COMMITTED snapshot and sees committed pause,
-        -- cancel, error-latch and coordinator-loss state. The shared run counters
-        -- are finalized only at completion, so read the bounded shard sum.
-        SELECT run.cancelled_at,
-               run.paused_at,
-               run.total_chunks,
-               (SELECT coalesce(
-                               pg_catalog.sum(progress.completed_chunks), 0)::bigint
-                FROM dml_utils_data.migration_run_worker_progress AS progress
-                WHERE progress.run_id = run.run_id),
-               EXISTS (SELECT 1
-                       FROM dml_utils_data.migration_error AS error_row
-                       WHERE error_row.run_id = i_run_id
-                         AND error_row.created_at >= i_attempt_started_at),
-               EXISTS (SELECT 1
-                       FROM pg_catalog.pg_locks AS lock_row
-                       WHERE lock_row.locktype = 'advisory'
-                         AND lock_row.granted
-                         AND lock_row.pid = i_coordinator_pid::integer
-                         AND lock_row.database = l_database_oid
-                         AND lock_row.classid = (((l_processing_lock_key >> 32)
-                           & 4294967295::bigint)::oid)
-                         AND lock_row.objid = ((l_processing_lock_key
-                           & 4294967295::bigint)::oid)
-                         AND lock_row.objsubid = 1)
-        INTO l_cancelled_at, l_paused_at, l_total_chunks, l_completed_chunks,
-            l_attempt_failed, l_coordinator_alive
-        FROM dml_utils_data.migration_run AS run
-        WHERE run.run_id = i_run_id;
-
-        IF NOT FOUND
-            OR l_cancelled_at IS NOT NULL
-            OR l_paused_at IS NOT NULL
-            OR l_attempt_failed
-            OR NOT l_coordinator_alive
-        THEN
-            COMMIT;
-            RETURN;
-        END IF;
-
+        -- The claim is the first statement of each iteration. Stop signals and
+        -- progress sums are read in the fresh READ COMMITTED statement directly
+        -- after the claim lock, before any chunk work runs; there is no separate
+        -- top-of-loop stop query. A fresh boundary is claimed and then released
+        -- without executing when that check sees pause, cancel, error latch or
+        -- coordinator loss. The shared run counters are finalized only at
+        -- completion, so read the bounded shard sum.
         l_no_work := false;
         l_failed := false;
         l_error_sqlstate := NULL;
@@ -256,6 +221,11 @@ BEGIN
             -- check-then-claim gap for pause, cancel and coordinator loss.
             SELECT run.cancelled_at,
                    run.paused_at,
+                   run.total_chunks,
+                   (SELECT coalesce(
+                                   pg_catalog.sum(progress.completed_chunks), 0)::bigint
+                    FROM dml_utils_data.migration_run_worker_progress AS progress
+                    WHERE progress.run_id = run.run_id),
                    EXISTS (SELECT 1
                            FROM dml_utils_data.migration_error AS error_row
                            WHERE error_row.run_id = i_run_id
@@ -271,7 +241,8 @@ BEGIN
                              AND lock_row.objid = ((l_processing_lock_key
                                & 4294967295::bigint)::oid)
                              AND lock_row.objsubid = 1)
-            INTO l_cancelled_at, l_paused_at, l_attempt_failed, l_coordinator_alive
+            INTO l_cancelled_at, l_paused_at, l_total_chunks, l_completed_chunks,
+                l_attempt_failed, l_coordinator_alive
             FROM dml_utils_data.migration_run AS run
             WHERE run.run_id = i_run_id;
 
@@ -446,6 +417,7 @@ BEGIN
                         l_retry_attempt, l_max_retries;
 
                     l_sleep_remaining_ms := l_retry_backoff_ms;
+                    l_stop_wait := false;
                     WHILE l_sleep_remaining_ms > 0
                         LOOP
                             l_slice_ms := least(l_sleep_remaining_ms, 100);
@@ -483,6 +455,9 @@ BEGIN
                                 EXIT;
                             END IF;
                         END LOOP;
+                    IF l_stop_wait THEN
+                        RETURN;
+                    END IF;
                     CONTINUE;
                 END IF;
             END IF;
@@ -515,6 +490,7 @@ BEGIN
         COMMIT;
         IF l_sleep_ms > 0 AND l_has_more THEN
             l_sleep_remaining_ms := l_sleep_ms;
+            l_stop_wait := false;
             WHILE l_sleep_remaining_ms > 0
                 LOOP
                     l_slice_ms := least(l_sleep_remaining_ms, 100);
@@ -551,6 +527,9 @@ BEGIN
                         EXIT;
                     END IF;
                 END LOOP;
+            IF l_stop_wait THEN
+                RETURN;
+            END IF;
         END IF;
     END LOOP;
 END;
@@ -571,8 +550,11 @@ COMMENT ON PROCEDURE dml_utils_lib.run_migration_worker IS
         'attempt-failed and coordinator-alive predicates in its stop checks (with '
         'the same semantics as migration_run_attempt_failed and '
         'migration_run_coordinator_alive) so the worker does not re-plan those '
-        'SQL-function bodies on every chunk. Requires READ COMMITTED; relies on '
-        'the launching session setting statement_timeout=0 (ADR 0007); '
+        'SQL-function bodies on every chunk. Stop signals and progress sums are '
+        'read in the fresh statement immediately after the claim lock; this is '
+        'the only between-chunk stop check, and a claimed boundary is released '
+        'without running when it reports a stop. Requires READ COMMITTED; relies '
+        'on the launching session setting statement_timeout=0 (ADR 0007); '
         'lock_timeout remains inherited. A partition-wise worker re-verifies the '
         'live leaf when it moves to a new leaf and on every partition-wise blocks '
         'chunk. SECURITY INVOKER so the chunk SQL runs with the caller''s '
