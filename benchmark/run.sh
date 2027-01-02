@@ -455,10 +455,13 @@ run_once() {
     collect_stats=0
     if [ "$BENCH_COLLECT_STATS" = 1 ] && [ "$record" = 1 ]; then
         collect_stats=1
-        # Reset WAL first and pg_stat_statements last, so the reset statement
-        # itself is not counted among the measured run's statements.
+        # Reset WAL and I/O stats first and pg_stat_statements last, so the
+        # reset statements themselves are not counted among the measured run's
+        # statements. On PostgreSQL 18+ the WAL sync count comes from
+        # pg_stat_io; resetting 'io' is harmless on PostgreSQL 17, which reads
+        # wal_sync from pg_stat_wal.
         psql_run -q -v ON_ERROR_STOP=1 \
-            -c "SELECT pg_stat_reset_shared('wal'); SELECT pg_stat_statements_reset();" \
+            -c "SELECT pg_stat_reset_shared('wal'); SELECT pg_stat_reset_shared('io'); SELECT pg_stat_statements_reset();" \
             >/dev/null
     fi
 
@@ -559,6 +562,10 @@ WITH pss AS (
                     WHERE d.datname = pg_catalog.current_database())
       AND s.query NOT LIKE '%pg_stat_statements%'
 )
+-- Keep the persistent wal_sync column on every server version. PostgreSQL 18
+-- removed it from pg_stat_wal; there it is the equivalent WAL sync count from
+-- pg_stat_io (object = 'wal'). to_jsonb() returns NULL for the missing field
+-- instead of failing to parse a direct reference to it.
 SELECT p.total_plans,
        p.total_plan_time,
        p.total_calls,
@@ -567,7 +574,10 @@ SELECT p.total_plans,
        p.chunk_calls,
        w.wal_records,
        w.wal_bytes,
-       w.wal_sync
+       coalesce((pg_catalog.to_jsonb(w) ->> 'wal_sync')::bigint,
+                (SELECT coalesce(sum(i.fsyncs), 0)::bigint
+                 FROM pg_catalog.pg_stat_io AS i
+                 WHERE i.object = 'wal')) AS wal_sync
 FROM pss AS p
 CROSS JOIN pg_catalog.pg_stat_wal AS w;
 SQL

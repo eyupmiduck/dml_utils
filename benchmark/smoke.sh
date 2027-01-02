@@ -1,10 +1,11 @@
 #!/bin/sh
 # Run a small end-to-end smoke test of the benchmark harness.
 #
-# Creates an isolated benchmark database, runs one measured run per chunking
-# strategy (primary_key, blocks and ordered_key) with two threads, then one
-# partition-wise run for each strategy, then a noop-workload sweep with
-# statistics and horizon collection, and removes the database again.
+# Creates an isolated benchmark database, verifies the data volume is mounted
+# where the image expects it and that --refresh recreates it, runs one measured
+# run per chunking strategy (primary_key, blocks and ordered_key) with two
+# threads, then one partition-wise run for each strategy, then a noop-workload
+# sweep with statistics and horizon collection, and removes the database again.
 # The dataset is tiny and deterministic, and config.local.env is ignored, so the
 # result does not depend on a developer's personal sweep.
 #
@@ -257,6 +258,39 @@ trap 'exit 143' TERM
 
 "$here/setup.sh"
 
+# The data volume must be mounted at the path the image declares: PostgreSQL 17
+# and earlier declare /var/lib/postgresql/data, while 18+ declare
+# /var/lib/postgresql for their versioned PGDATA. Mounting the wrong one either
+# fails container init or silently leaves the named volume behind an anonymous
+# nested volume.
+assert_data_mount() {
+    running_image="$(docker inspect -f '{{.Config.Image}}' "$BENCH_CONTAINER")"
+    expected_mount="$(docker image inspect \
+        -f '{{range $path, $_ := .Config.Volumes}}{{println $path}}{{end}}' \
+        "$running_image" | sed '/^$/d')"
+    actual_mount="$(docker inspect \
+        -f '{{range .Mounts}}{{println .Name .Destination}}{{end}}' \
+        "$BENCH_CONTAINER" | awk -v volume="$BENCH_VOLUME" '$1 == volume { print $2 }')"
+    if [ -z "$expected_mount" ] || [ "$actual_mount" != "$expected_mount" ]; then
+        echo "benchmark data volume mounted at '$actual_mount'; expected '$expected_mount' for $running_image" >&2
+        exit 1
+    fi
+}
+assert_data_mount
+
+# --refresh must remove the old container and volume and recreate both with the
+# same version-aware mount. Mark the old database so a reused volume is caught.
+"$here/psql.sh" -q -v ON_ERROR_STOP=1 \
+    -c "CREATE TABLE benchmark.smoke_refresh_marker (id integer)"
+"$here/setup.sh" --refresh
+assert_data_mount
+refresh_marker="$("$here/psql.sh" -At -v ON_ERROR_STOP=1 \
+    -c "SELECT pg_catalog.to_regclass('benchmark.smoke_refresh_marker') IS NOT NULL")"
+if [ "$refresh_marker" != "f" ]; then
+    echo "setup.sh --refresh reused the old benchmark database" >&2
+    exit 1
+fi
+
 results_dir="$here/$BENCH_RESULTS_DIR"
 # The directory is per-invocation; start clean rather than inheriting rows from
 # a previous run with the same PID (PIDs can be reused).
@@ -325,8 +359,10 @@ async_runs="$("$here/psql.sh" -At -c "SELECT count(*) FROM dml_utils_data.migrat
 }
 
 # One noop-workload sweep exercises BENCH_WORKLOAD=noop, the workload column,
-# BENCH_COLLECT_STATS=1 (pg_stat_statements, pg_stat_wal and horizon sampling)
-# and report.sh's workload grouping.
+# BENCH_COLLECT_STATS=1 (pg_stat_statements, WAL statistics and horizon
+# sampling; on PostgreSQL 18+ run.sh maps wal_sync to pg_stat_io's WAL fsyncs
+# while keeping the same 22-column stats header) and report.sh's workload
+# grouping.
 BENCH_PARTITION_WISE=0 BENCH_CHUNK_BY=primary_key BENCH_WORKLOAD=noop \
     BENCH_COLLECT_STATS=1 BENCH_CSV="smoke-noop-primary_key.csv" \
     "$here/run.sh" --reset

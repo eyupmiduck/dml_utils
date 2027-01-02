@@ -53,9 +53,17 @@ permissions:
 
 jobs:
   smoke:
-    name: Benchmark smoke
+    name: Benchmark smoke (PostgreSQL ${{ matrix.postgres }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Keep in step with the Maven Build matrix in .github/workflows/maven.yml.
+        postgres:
+          - "postgres:17-alpine"
+          - "postgres:18-alpine"
+          - "postgres:19-alpine"
     # The job executes PR-head code (benchmark/smoke.sh, ./mvnw) with a
     # GITHUB_TOKEN that can read GitHub Packages. A fork PR must not receive
     # that token; run the smoke only for same-repository PRs (whose authors can
@@ -91,12 +99,13 @@ jobs:
           # GITHUB_ACTOR and GITHUB_TOKEN must still be exported for its
           # ${env.*} placeholders.
 
-      # Keep the base tag in step with benchmark/config.env's BENCH_IMAGE
-      # default; setup.sh reuses that default image.
+      # The 17 tag matches benchmark/config.env's default BENCH_IMAGE; the smoke
+      # step below selects the built image for every matrix version.
       - name: Build custom PostgreSQL image
         env:
           PROJECT: dml_utils
-        run: scripts/build-postgres-image.sh postgres:17-alpine
+          POSTGRES_IMAGE: ${{ matrix.postgres }}
+        run: scripts/build-postgres-image.sh "$POSTGRES_IMAGE"
 
       - name: Unpack the ddl_utils changelog
         env:
@@ -115,4 +124,10 @@ jobs:
           # server entries (github and github-ddl-utils) without setup.sh
           # hard-coding the settings path.
           MAVEN_ARGS: -s .github/scripts/settings.xml
-        run: benchmark/smoke.sh
+          PROJECT: dml_utils
+          POSTGRES_IMAGE: ${{ matrix.postgres }}
+        # Select the custom image built above, matching build-postgres-image.sh's
+        # tag derivation.
+        run: |
+          prefix="$(printf '%s' "$PROJECT" | tr '_' '-')-"
+          BENCH_IMAGE="${prefix}${POSTGRES_IMAGE}" benchmark/smoke.sh

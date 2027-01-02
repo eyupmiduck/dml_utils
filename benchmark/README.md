@@ -223,14 +223,19 @@ With `BENCH_COLLECT_STATS=1`, `run.sh` appends one row per measured run to
 timing CSV; newer runs append the extra worker-snapshot and lock-wait columns
 described below (older CSVs without them remain readable):
 
-- before each measured run it calls `pg_stat_statements_reset()` and
-  `pg_stat_reset_shared('wal')`;
+- before each measured run it calls `pg_stat_reset_shared('wal')`,
+  `pg_stat_reset_shared('io')` and `pg_stat_statements_reset()`;
 - after each run it records totals from `pg_stat_statements` across all
   statements (`total_plans`, `total_plan_time` in ms, `total_calls`) and for
   statements matching the chunk template (`chunk_plans`, `chunk_plan_time` in
   ms, `chunk_calls`; the default INSERT templates match the run's target table,
   and the noop template matches SELECTs against the driving source table);
-- it records `wal_records`, `wal_bytes` and `wal_sync` from `pg_stat_wal`;
+- it records `wal_records` and `wal_bytes` from `pg_stat_wal`, plus the WAL
+  sync count in the `wal_sync` column: PostgreSQL 17 and earlier read
+  `pg_stat_wal.wal_sync`, while PostgreSQL 18+ (which removed that column) sum
+  `pg_stat_io.fsyncs` for `object = 'wal'`. The statistics CSV keeps the same
+  header and column layout on every supported server version, so existing and
+  new statistics files remain compatible;
 - while the run is active, a side `psql` loop samples every 200 ms from
   `BENCH_SAMPLER_DB` (default `postgres`, which must differ from `BENCH_DB`), and
   the measured `pg_stat_statements` aggregate is restricted to the benchmark
@@ -321,6 +326,7 @@ personal overrides in a gitignored `config.local.env` (copy
 
 | parameter                                 | default                                       | purpose                                                                                    |
 |-------------------------------------------|-----------------------------------------------|--------------------------------------------------------------------------------------------|
+| `BENCH_IMAGE`                             | `dml-utils-postgres:17-alpine`                | custom PostgreSQL image (built from 17/18/19)                                              |
 | `BENCH_ROWS`                              | `1000000`                                     | synthetic source rows                                                                      |
 | `BENCH_PK_COLUMNS`                        | `1`                                           | number of bigint primary-key columns (1 to 4)                                              |
 | `BENCH_ORDERED_SOURCE_TABLE`              | `bench_ordered_source`                        | UUIDv4-keyed ordered-key source                                                            |
@@ -401,9 +407,15 @@ The benchmark uses its **own** PostgreSQL container, not the shared dev stack, s
 the server settings a reproducible sweep needs can be set without touching the dev
 database:
 
-- **Image**: `dml-utils-postgres:17-alpine` (the custom image with the
-  `dml_utils_owner` / `dml_utils_caller` roles, `plpgsql_check` and
-  `pg_background`).
+- **Image**: `dml-utils-postgres:17-alpine` by default (the custom image with
+  the `dml_utils_owner` / `dml_utils_caller` roles, `plpgsql_check` and
+  `pg_background`). Set `BENCH_IMAGE` to another built tag, such as
+  `dml-utils-postgres:18-alpine` or `dml-utils-postgres:19-alpine`.
+  `setup.sh` mounts the data volume at the path the image declares:
+  `/var/lib/postgresql/data` for PostgreSQL 17 and earlier, and
+  `/var/lib/postgresql` for PostgreSQL 18+ (whose `PGDATA` is versioned under
+  `/var/lib/postgresql/<major>/docker`). `setup.sh --refresh` removes the old
+  container and volume and recreates both with that mount.
 - **Container / volume / network**: `BENCH_CONTAINER`, `BENCH_VOLUME`,
   `BENCH_NETWORK` in `config.env`. `BENCH_HOST_PORT` is optional (empty by
   default): set it to publish a loopback port for inspection, at the cost of
@@ -453,25 +465,29 @@ results are kept; recreate with `benchmark/setup.sh`).
 
 `benchmark/smoke.sh` runs a small end-to-end check without touching the
 configured benchmark database. It creates an isolated container, volume and
-network, loads 2,000 rows, runs one measured run per chunking strategy (`primary_key`, `blocks` and `ordered_key`) with
-two threads, then one
-partition-wise run for each strategy over its three-leaf partitioned fixture, then one
-`BENCH_WORKLOAD=noop` sweep with `BENCH_COLLECT_STATS=1`, and tears everything
-down again. It also checks the workload column and the statistics CSV, verifies
-the sampler query does not appear in benchmark `pg_stat_statements`, checks that
-`BENCH_SAMPLER_DB=BENCH_DB` is rejected, runs `report.sh` over a mixed
-partitioned/non-partitioned/noop CSV, checks that every group and thread value
-appears in the page (including a noop section), exercises `compare.sh` with a
-self-comparison and a deliberately slower candidate, and fails if the
-partition-wise `ordered_key` group is missing.
-Pass `--keep` to leave the isolated database running (published on port 55434)
-for inspection.
+network, verifies the named data volume is mounted at the image's declared
+mount point and that `setup.sh --refresh` recreates the container and volume
+with that mount, loads 2,000 rows, runs one measured run per chunking strategy
+(`primary_key`, `blocks` and `ordered_key`) with two threads, then one
+partition-wise run for each strategy over its three-leaf partitioned fixture,
+then one `BENCH_WORKLOAD=noop` sweep with `BENCH_COLLECT_STATS=1`, and tears
+everything down again. It also checks the workload column and the statistics
+CSV, verifies the sampler query does not appear in benchmark
+`pg_stat_statements`, checks that `BENCH_SAMPLER_DB=BENCH_DB` is rejected, runs
+`report.sh` over a mixed partitioned/non-partitioned/noop CSV, checks that every
+group and thread value appears in the page (including a noop section), exercises
+`compare.sh` with a self-comparison and a deliberately slower candidate, and
+fails if the partition-wise `ordered_key` group is missing.
+Pass `--keep` to leave the isolated database running for inspection.
 
 The script ignores `config.local.env` (`BENCH_IGNORE_LOCAL_CONFIG=1`) and uses
-its own container names, so it is safe to run next to a configured sweep. CI
-runs the same script from `.github/workflows/benchmark-smoke.yml` when the
-benchmark, a changelog or the build files change; run it locally after changing
-a routine or the harness.
+its own container names, so it is safe to run next to a configured sweep. It
+uses the configured `BENCH_IMAGE` (default PostgreSQL 17); override it to check
+another server version, for example
+`BENCH_IMAGE=dml-utils-postgres:18-alpine benchmark/smoke.sh`. CI runs the same
+script against PostgreSQL 17, 18 and 19 from
+`.github/workflows/benchmark-smoke.yml` when the benchmark, a changelog or the
+build files change; run it locally after changing a routine or the harness.
 
 ## Files
 
