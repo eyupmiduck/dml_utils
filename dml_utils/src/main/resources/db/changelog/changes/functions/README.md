@@ -830,7 +830,9 @@ does not block and adjacent claims do not skip each other. Returns the boundary
 number, leaf ordinal, chunk schema/table, start/end key values, final flag,
 `clock_timestamp()` claim time for `complete_migration_boundary`, and
 `o_has_more` indicating another pending chunk-start boundary remains for the
-run. Uses `migration_chunk_render_inputs` for the shared value derivation and
+run. Inlines the `migration_chunk_render_inputs` value/leaf derivation and the
+`o_has_more` check in one statement to avoid extra per-chunk statements (the
+public helper remains for direct/explain callers; keep the two in step) and
 returns all NULLs when nothing is claimable (done, all remaining pending rows are
 locked by other workers, or the only pending rows are waiting out a retry
 backoff). A boundary with `retry_after` in the future is skipped; when a new
@@ -1295,9 +1297,10 @@ boundary: start/end key values through `migration_key_pair_values`, the leaf
 ordinal and, for partition-wise runs, the leaf's terminal snapshot when the next
 boundary is in another leaf (inclusive bound, final flag true). A missing
 manifest leaf or terminal snapshot raises `55000`; returns no row when the
-boundary does not exist or has no following boundary. Used by
-`claim_next_migration_boundary` to return the claimed boundary's render inputs.
-The final flag uses
+boundary does not exist or has no following boundary. `claim_next_migration_boundary`
+inlines the same derivation (and the has-more check) to avoid an extra per-chunk
+statement; this public helper remains for direct and explain callers, and tests
+compare the two outputs. The final flag uses
 `NOT EXISTS(boundary_no = b + 2)` instead of a per-call `max(boundary_no)` scan,
 equivalent for contiguous boundaries `0..N` (the terminal boundary is `N`).
 
@@ -2465,7 +2468,9 @@ RETURNS text[]
 `STABLE`, `SECURITY INVOKER`. Decomposes a lexicographic `[start, end)` range into
 the axis-aligned box disjunction the renderer emits. The position is the first
 column whose bounds differ (zero when all are equal); `i_is_final` makes the last
-column's upper bound inclusive. Shared by `render_prepared_chunk_sql`.
+column's upper bound inclusive. Blank column names are rejected with `22023` in a
+PL/pgSQL loop, avoiding an extra SQL validation statement per render. Shared by
+`render_prepared_chunk_sql`.
 
 ### `dml_utils_lib.boundary_key_pack_expression(i_key_kinds)`
 

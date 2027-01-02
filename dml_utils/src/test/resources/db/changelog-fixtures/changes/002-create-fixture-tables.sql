@@ -169,8 +169,8 @@ COMMENT ON COLUMN dml_utils_fixtures.test_composite_collated.payload IS
 CREATE TABLE IF NOT EXISTS dml_utils_fixtures.test_composite_text_four
 (
     a       text COLLATE "en-x-icu" NOT NULL,
-    b       text NOT NULL,
-    c       text COLLATE "C" NOT NULL,
+    b       text                    NOT NULL,
+    c       text COLLATE "C"        NOT NULL,
     d       text COLLATE "en-x-icu" NOT NULL,
     payload text,
     PRIMARY KEY (a, b, c, d)

@@ -41,15 +41,18 @@ BEGIN
         RAISE EXCEPTION 'range-box inputs must be non-null, one-dimensional, 1-based, same-length, non-empty and NULL-free, with a difference position within the key'
             USING ERRCODE = '22023';
     END IF;
-    IF EXISTS (SELECT 1
-               FROM pg_catalog.unnest(i_column_names) AS c(column_name)
-               WHERE pg_catalog.btrim(c.column_name, E' \t\n\r\f\013') = '')
-    THEN
-        RAISE EXCEPTION 'range-box column names must not be blank'
-            USING ERRCODE = '22023';
-    END IF;
-
     l_column_count := pg_catalog.array_length(i_column_names, 1);
+    -- Reject blank names in a PL/pgSQL loop instead of an EXISTS over unnest, so
+    -- the per-chunk renderer does not execute an extra SQL statement just to
+    -- re-check names that prepare_chunk_sql_render already validated.
+    FOR l_position IN 1..l_column_count
+        LOOP
+            IF pg_catalog.btrim(i_column_names[l_position], E' \t\n\r\f\013') = ''
+            THEN
+                RAISE EXCEPTION 'range-box column names must not be blank'
+                    USING ERRCODE = '22023';
+            END IF;
+        END LOOP;
     -- Copy the domain-typed argument into a plain integer: a FOR loop with a
     -- domain bound makes plpgsql_check warn about a loop-variable type mismatch.
     l_difference_position := i_first_difference_position;
